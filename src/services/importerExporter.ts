@@ -509,6 +509,83 @@ export function exportToLegacyJson(
   };
 }
 
+/** Full editable copy of the project (original screenshots as data URLs). `dataUrlCache` skips re-encoding unchanged images. */
+async function buildSourceObject(
+  project: GuideProject,
+  screenshots: ScreenshotAsset[],
+  dataUrlCache?: Map<string, string>
+) {
+  const sourceShots = [];
+  for (const a of screenshots) {
+    let dataUrl = dataUrlCache?.get(a.id);
+    if (!dataUrl) {
+      dataUrl = await blobToDataUrl(a.blob);
+      dataUrlCache?.set(a.id, dataUrl);
+    }
+    sourceShots.push({
+      id: a.id,
+      filename: a.filename,
+      width: a.width,
+      height: a.height,
+      blurBoxes: a.blurBoxes || [],
+      maskBoxes: a.maskBoxes || [],
+      dataUrl,
+    });
+  }
+  return {
+    format: SOURCE_FORMAT,
+    version: 1,
+    pageTitle: project.pageTitle,
+    titleEn: project.titleEn,
+    titleRu: project.titleRu,
+    subEn: project.subEn,
+    subRu: project.subRu,
+    defaultLang: project.defaultLang,
+    globalBlurBoxes: project.globalBlurBoxes || [],
+    pinnedNoteEn: project.pinnedNoteEn,
+    pinnedNoteRu: project.pinnedNoteRu,
+    steps: project.steps.map((st) => ({
+      id: st.id,
+      screenshotId: st.screenshotId,
+      chapterTitle: st.chapterTitle,
+      chapterTitleRu: st.chapterTitleRu,
+      act: st.act,
+      box: st.box,
+      cursorPos: st.cursorPos,
+      en: st.en,
+      ru: st.ru,
+      voiceDraft: st.voiceDraft,
+      keepBlur: st.keepBlur,
+      code: st.code,
+      blur: st.blur,
+    })),
+    screenshots: sourceShots,
+  };
+}
+
+/**
+ * Lightweight backup: a tiny HTML page that only carries the editable project.
+ * "Open existing guide" in GuideCast restores it (same path as the "project for edits" file).
+ */
+export async function exportBackupHtml(
+  project: GuideProject,
+  screenshots: ScreenshotAsset[],
+  dataUrlCache?: Map<string, string>
+): Promise<string> {
+  const used = new Set(project.steps.map((s) => s.screenshotId));
+  const shots = screenshots.filter((a) => used.has(a.id));
+  const source = await buildSourceObject(project, shots, dataUrlCache);
+  const title = escapeHtml(project.titleEn || project.titleRu || project.pageTitle || 'GuideCast');
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>GuideCast backup: ${title}</title></head>
+<body style="font:16px system-ui;padding:24px">
+<h1>GuideCast backup: ${title}</h1>
+<p>Steps: ${project.steps.length}. Saved: ${new Date().toLocaleString()}.</p>
+<p>This file is not a guide to read. To continue working, open GuideCast and on the home page choose "HTML guide or project file" and pick this file (RU: «HTML-гайд или файл проекта»).</p>
+<script type="application/json" id="guide-source">${safeJsonForScript(source)}</script>
+</body></html>`;
+}
+
 /**
  * Export standalone, single-file HTML player compatible with template.html,
  * with embedded base64 images, chapters table of contents, and interactive training mode.
@@ -629,48 +706,9 @@ export async function exportStandaloneHtml(
 
   let sourceBlock = '';
   if (options.embedSource && !options.publicBlur) {
-    const sourceShots = [];
-    for (const a of screenshots) {
-      sourceShots.push({
-        id: a.id,
-        filename: a.filename,
-        width: a.width,
-        height: a.height,
-        blurBoxes: a.blurBoxes || [],
-        maskBoxes: a.maskBoxes || [],
-        dataUrl: await blobToDataUrl(a.blob),
-      });
-    }
-    const source = {
-      format: SOURCE_FORMAT,
-      version: 1,
-      pageTitle: project.pageTitle,
-      titleEn: project.titleEn,
-      titleRu: project.titleRu,
-      subEn: project.subEn,
-      subRu: project.subRu,
-      defaultLang: project.defaultLang,
-      globalBlurBoxes: project.globalBlurBoxes || [],
-      pinnedNoteEn: project.pinnedNoteEn,
-      pinnedNoteRu: project.pinnedNoteRu,
-      steps: project.steps.map((st) => ({
-        id: st.id,
-        screenshotId: st.screenshotId,
-        chapterTitle: st.chapterTitle,
-        chapterTitleRu: st.chapterTitleRu,
-        act: st.act,
-        box: st.box,
-        cursorPos: st.cursorPos,
-        en: st.en,
-        ru: st.ru,
-        voiceDraft: st.voiceDraft,
-        keepBlur: st.keepBlur,
-        code: st.code,
-        blur: st.blur,
-      })),
-      screenshots: sourceShots,
-    };
-    sourceBlock = `<script type="application/json" id="guide-source">${safeJsonForScript(source)}</script>\n`;
+    sourceBlock = `<script type="application/json" id="guide-source">${safeJsonForScript(
+      await buildSourceObject(project, screenshots)
+    )}</script>\n`;
   }
 
   return `<!doctype html>

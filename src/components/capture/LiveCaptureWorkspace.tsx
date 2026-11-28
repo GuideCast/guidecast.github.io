@@ -30,9 +30,11 @@ import {
   Monitor,
   Radio,
   RotateCcw,
+  Save,
 } from 'lucide-react';
 import type { BoxRect, GuideProject, GuideStep, ScreenshotAsset, ActionType } from '../../types/guide';
 import { addScreenshot, deleteScreenshot, updateProject, updateScreenshot, generateId } from '../../db/database';
+import { saveBackup, getBackupState } from '../../services/backupService';
 import {
   InteractiveBoxEditor,
   computeDefaultCursorPos,
@@ -179,6 +181,16 @@ const translations = {
     discardStep: 'Discard this step',
     undoLastStep: 'Undo last step',
     undoLastStepMsg: 'Last step removed. Steps left: {n}',
+    backupSave: 'Save backup',
+    backupSaveTitle: 'Save the whole project to a file on your computer (autosave keeps it up to date after the first save)',
+    backupNever: 'Not saved to a file yet',
+    backupAt: 'Saved {t}',
+    backupAutoAt: 'Autosaved {t}',
+    backupLocked: 'Autosave paused: press Save once',
+    backupSavedMsg: 'Backup saved to a file',
+    backupDownloadMsg: 'Backup downloaded (this browser cannot autosave to a file)',
+    backupFailMsg: 'Could not save the backup',
+    backupHintMsg: 'Press "Save backup" once to turn on autosave to a file',
     quickCapture: 'Capture Screen',
     quickNext: 'Next Step',
     quickReset: 'Reset last',
@@ -292,6 +304,16 @@ const translations = {
     discardStep: 'Отменить этот шаг',
     undoLastStep: 'Убрать последний шаг',
     undoLastStepMsg: 'Последний шаг убран. Осталось шагов: {n}',
+    backupSave: 'Сохранить копию',
+    backupSaveTitle: 'Сохранить весь проект в файл на компьютере (после первого сохранения автосохранение обновляет его само)',
+    backupNever: 'В файл ещё не сохранено',
+    backupAt: 'Сохранено {t}',
+    backupAutoAt: 'Автосохранено {t}',
+    backupLocked: 'Автосохранение на паузе: нажмите «Сохранить» один раз',
+    backupSavedMsg: 'Копия сохранена в файл',
+    backupDownloadMsg: 'Копия скачана (этот браузер не умеет автосохранять в файл)',
+    backupFailMsg: 'Не удалось сохранить копию',
+    backupHintMsg: 'Нажмите «Сохранить копию» один раз, чтобы включить автосохранение в файл',
     quickCapture: 'Снять экран',
     quickNext: 'Следующий шаг',
     quickReset: 'Сбросить',
@@ -1183,6 +1205,92 @@ export const LiveCaptureWorkspace: React.FC<LiveCaptureWorkspaceProps> = ({
     setDrawMode('shoot');
   };
 
+  // --- Backup to a file on disk: manual "Save" button + autosave ---
+  // The project already lives in the browser database, but a cleared browser or a different profile would lose it.
+  // The first press of "Save" lets the user pick a file once (the picker opens in Downloads); after that the same
+  // file is rewritten silently, by the button and by autosave (a few seconds after any change, and when the tab is hidden).
+  const [backup, setBackup] = useState<{ at: number | null; auto: boolean; state: 'none' | 'ready' | 'locked' }>({
+    at: null,
+    auto: false,
+    state: 'none',
+  });
+  const backupTimerRef = useRef<number | null>(null);
+  const backupSavedKeyRef = useRef('');
+  const backupHintedRef = useRef(false);
+  const backupStateRef = useRef(backup.state);
+  backupStateRef.current = backup.state;
+  const backupKey = (p: GuideProject) => `${p.updatedAt}:${p.steps.length}`;
+
+  useEffect(() => {
+    let alive = true;
+    getBackupState(project.id).then((s) => alive && setBackup((b) => ({ ...b, state: s })));
+    return () => {
+      alive = false;
+    };
+  }, [project.id]);
+
+  const runBackup = async (interactive: boolean) => {
+    const proj = projectRef.current;
+    if (proj.steps.length === 0 && !interactive) return;
+    const res = await saveBackup(proj, { interactive, host: interactive && pipWindow ? pipWindow : window });
+    if (res.ok) {
+      backupSavedKeyRef.current = backupKey(proj);
+      setBackup({ at: res.at, auto: !interactive, state: res.mode === 'file' ? 'ready' : 'none' });
+      if (interactive) showBanner(res.mode === 'file' ? text.backupSavedMsg : text.backupDownloadMsg);
+    } else if (res.reason === 'needs-permission') {
+      setBackup((b) => ({ ...b, state: 'locked' }));
+    } else if (res.reason === 'error' && interactive) {
+      showBanner(text.backupFailMsg);
+    }
+  };
+
+  // Autosave: at most one write per 15 s while the project keeps changing
+  useEffect(() => {
+    if (project.steps.length === 0) return;
+    if (backupKey(project) === backupSavedKeyRef.current) return;
+    if (backupStateRef.current === 'none') {
+      if (!backupHintedRef.current) {
+        backupHintedRef.current = true;
+        showBanner(text.backupHintMsg);
+      }
+      return;
+    }
+    if (backupTimerRef.current !== null) return;
+    backupTimerRef.current = window.setTimeout(() => {
+      backupTimerRef.current = null;
+      void runBackup(false);
+    }, 15000);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.updatedAt, project.steps.length, backup.state]);
+
+  useEffect(
+    () => () => {
+      if (backupTimerRef.current !== null) window.clearTimeout(backupTimerRef.current);
+    },
+    []
+  );
+
+  // The user switches to the recorded tab: write right away while this one is hidden
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState !== 'hidden') return;
+      const p = projectRef.current;
+      if (p.steps.length > 0 && backupStateRef.current === 'ready' && backupKey(p) !== backupSavedKeyRef.current) {
+        void runBackup(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const backupLabel = () => {
+    if (backup.state === 'locked') return text.backupLocked;
+    if (!backup.at) return text.backupNever;
+    const t = new Date(backup.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return (backup.auto ? text.backupAutoAt : text.backupAt).replace('{t}', t);
+  };
+
   // --- Item 1: Action Type Chip Click with trailing space & auto-focus ---
   const handleUpdateStepAction = async (newAct: ActionType) => {
     setActiveActionType(newAct);
@@ -1499,6 +1607,22 @@ export const LiveCaptureWorkspace: React.FC<LiveCaptureWorkspaceProps> = ({
               {project.steps.length}
             </span>
             <div className="flex-1" />
+            <button
+              type="button"
+              data-testid="pip-collapsed-save"
+              onClick={() => void runBackup(true)}
+              title={`${text.backupSaveTitle}\n${backupLabel()}`}
+              className={`p-1.5 rounded border flex items-center gap-1 text-[11px] font-semibold ${
+                backup.state === 'ready' && backup.at
+                  ? 'border-emerald-500 text-emerald-600'
+                  : 'border-amber-500 text-amber-600'
+              }`}
+            >
+              <Save className="w-3.5 h-3.5" />
+              {backup.at
+                ? new Date(backup.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                : lang === 'en' ? 'Save' : 'Сохр.'}
+            </button>
             <button
               onClick={handleTogglePipCollapse}
               className="px-2.5 py-1.5 bg-slate-600 hover:bg-slate-500 text-white rounded text-xs font-bold flex items-center gap-1"
@@ -2043,6 +2167,34 @@ export const LiveCaptureWorkspace: React.FC<LiveCaptureWorkspaceProps> = ({
               )}
             </div>
           )}
+        </div>
+
+        {/* Backup to file: manual button + autosave status (shrink-0) */}
+        <div className="shrink-0 flex items-center gap-2 mb-1.5">
+          <button
+            type="button"
+            data-testid="backup-save"
+            onClick={() => void runBackup(true)}
+            title={text.backupSaveTitle}
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold transition ${
+              isDarkMode
+                ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+                : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
+            }`}
+          >
+            <Save className="w-3.5 h-3.5 text-emerald-500" />
+            <span>{text.backupSave}</span>
+          </button>
+          <span
+            data-testid="backup-status"
+            className={`text-[11px] truncate ${
+              backup.state === 'ready' && backup.at
+                ? 'text-emerald-600 dark:text-emerald-400'
+                : 'text-amber-600 dark:text-amber-400'
+            }`}
+          >
+            {backupLabel()}
+          </span>
         </div>
 
         {/* Voice Dictation Bar (shrink-0) */}
