@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { sanitizeRichText } from './services/sanitizeHtml';
 import {
   Plus,
   FolderDown,
@@ -3217,7 +3218,7 @@ function LivePlayerPreview({
           <p
             className="text-sm font-medium text-slate-800 dark:text-slate-100 whitespace-pre-line"
             dangerouslySetInnerHTML={{
-              __html: (lang === 'en' ? s.en || s.ru : s.ru || s.en) || '',
+              __html: sanitizeRichText((lang === 'en' ? s.en || s.ru : s.ru || s.en) || ''),
             }}
           />
         </div>

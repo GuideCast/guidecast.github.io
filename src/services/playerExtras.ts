@@ -161,8 +161,7 @@ function rr(ctx, x, y, w, h, r) {
 }
 
 function decodeHtmlText(h) {
-  const d = document.createElement("div");
-  d.innerHTML = String(h || "").replace(/<br\s*\/?>/gi, "\n");
+  const d = new DOMParser().parseFromString("<!DOCTYPE html><html><body>" + String(h || "").replace(/<br\s*\/?>/gi, "\n"), "text/html").body;
   return d.textContent || "";
 }
 
@@ -775,7 +774,7 @@ function L(o, base) {
   const a = o[base + (isRu ? "Ru" : "En")], b = o[base + (isRu ? "En" : "Ru")];
   return String(a || b || "");
 }
-function itemL(it) { return String((lang === "ru" ? (it.ru || it.en) : (it.en || it.ru)) || ""); }
+function itemL(it) { return cleanHtml(String((lang === "ru" ? (it.ru || it.en) : (it.en || it.ru)) || "")); }
 function withSteps(str) { return String(str || "").split("{steps}").join(String(STEPS.length)); }
 function tocHeroTitle() { return L(OVERVIEW, "title") || I18N[lang].title; }
 function tocHeroSub() { return withSteps(L(OVERVIEW, "sub") || I18N[lang].tocSub); }

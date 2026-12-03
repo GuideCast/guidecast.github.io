@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { sanitizeRichText } from '../../services/sanitizeHtml';
 import {
   X,
   Shield,
@@ -1204,7 +1205,7 @@ function GeminiMicroCropTab({
                 <p
                   className="text-slate-800 dark:text-slate-100"
                   dangerouslySetInnerHTML={{
-                    __html: uiLang === 'en' ? (lastResult.en || lastResult.ru) : (lastResult.ru || lastResult.en),
+                    __html: sanitizeRichText(uiLang === 'en' ? (lastResult.en || lastResult.ru) : (lastResult.ru || lastResult.en)),
                   }}
                 />
               </div>

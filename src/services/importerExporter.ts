@@ -1,4 +1,5 @@
 import { parseJsLiteral } from './jsLiteral';
+import { sanitizeRichText } from './sanitizeHtml';
 import type {
   ActionType,
   BoxRect,
@@ -449,8 +450,8 @@ export async function importFromLegacyFolder(fileList: FileList | File[]): Promi
         act: st.act || 'click',
         box,
         chapterTitle: st.chapter || st.chapter_title,
-        en: st.en || '',
-        ru: st.ru || st.en || '',
+        en: sanitizeRichText(st.en || ''),
+        ru: sanitizeRichText(st.ru || st.en || ''),
         voiceDraft: st.voice_draft,
         keepBlur: st.keep_blur,
         cursorPos: st.cursor_pos
@@ -1054,11 +1055,14 @@ const STEPS = ${stepsJson};
 const IMAGES = ${imagesJson};
 const META = ${metaJson};
 const I18N = ${safeJsonForScript(PLAYER_I18N)};
+// Allow-list cleaner for captions and labels (same code as src/services/sanitizeHtml.ts)
+const cleanHtml = ${sanitizeRichText.toString()};
 
 for (const l of ["en","ru"]) {
   if (META["labels_"+l]) Object.assign(I18N[l], META["labels_"+l]);
   if (META["title_"+l]) I18N[l].title = META["title_"+l];
   if (META["sub_"+l]) I18N[l].sub = META["sub_"+l];
+  for (const k in I18N[l]) { if (typeof I18N[l][k] === "string") I18N[l][k] = cleanHtml(I18N[l][k]); }
 }
 
 let lang = (META.default_lang && I18N[META.default_lang]) ? META.default_lang : "${project.defaultLang || 'en'}";
@@ -1136,7 +1140,7 @@ function render() {
   document.documentElement.lang = lang;
   $("title").innerHTML = t.title + "<small>" + t.sub + "</small>";
   const note = META["note_" + lang] || META.note_en || META.note_ru || "";
-  $("wstip").innerHTML = note;
+  $("wstip").innerHTML = cleanHtml(note);
   $("wstip").style.display = note ? "" : "none";
   setModeVisibility();
   renderTopBar(secs, curSec);
@@ -1188,7 +1192,7 @@ function render() {
     bContainer.innerHTML = "";
   }
 
-  $("text").innerHTML = capHtml(s[lang] || s.ru || s.en || "");
+  $("text").innerHTML = capHtml(cleanHtml(s[lang] || s.ru || s.en || ""));
   if (s.code) {
     $("codepre").textContent = s.code;
     $("copybtn").textContent = t.copy;
@@ -1611,8 +1615,7 @@ function pickVoice(l) {
   return list.find(v => /natural|neural|online/i.test(v.name)) || list.find(v => v.localService) || list[0];
 }
 function plainText(html) {
-  const d = document.createElement("div");
-  d.innerHTML = html;
+  const d = new DOMParser().parseFromString("<!DOCTYPE html><html><body>" + String(html || ""), "text/html").body;
   return (d.textContent || "").split(" ").filter(Boolean).join(" ").trim();
 }
 function setSayUi() {
@@ -1766,7 +1769,10 @@ function cleanItems(raw: any): EndScreenItem[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const items = raw
     .filter((it: any) => it && (optStr(it.en) || optStr(it.ru)))
-    .map((it: any) => ({ en: optStr(it.en) || optStr(it.ru) || '', ru: optStr(it.ru) }));
+    .map((it: any) => {
+      const ru = optStr(it.ru);
+      return { en: sanitizeRichText(optStr(it.en) || ru || ''), ru: ru === undefined ? undefined : sanitizeRichText(ru) };
+    });
   return items.length ? items : undefined;
 }
 
@@ -1791,7 +1797,7 @@ function cleanLabelMap(raw: any): Record<string, string> | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw)) {
-    if (/^\w+$/.test(k) && typeof v === 'string') out[k] = v;
+    if (/^\w+$/.test(k) && typeof v === 'string') out[k] = sanitizeRichText(v);
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -2096,8 +2102,8 @@ export async function importFromStandaloneHtml(file: File): Promise<GuideProject
       cursorPos = computeDefaultCursorPos(box);
     }
 
-    const enText = s.en || s.ru || '';
-    const ruText = s.ru || s.en || '';
+    const enText = sanitizeRichText(s.en || s.ru || '');
+    const ruText = sanitizeRichText(s.ru || s.en || '');
 
     const step: GuideStep = {
       id: generateId(),
@@ -2305,8 +2311,8 @@ async function tryImportEmbeddedSource(html: string): Promise<GuideProject | nul
       screenshotId: idMap.get(String(s.screenshotId)) || '',
       act: (s.act as ActionType) || 'click',
       box: cleanBox(s.box),
-      en: s.en || '',
-      ru: s.ru || '',
+      en: sanitizeRichText(s.en || ''),
+      ru: sanitizeRichText(s.ru || ''),
     };
     if (s.chapterTitle !== undefined && s.chapterTitle !== null) step.chapterTitle = s.chapterTitle;
     if (s.chapterTitleRu) step.chapterTitleRu = s.chapterTitleRu;
