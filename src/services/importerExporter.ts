@@ -16,6 +16,7 @@ import {
   getImageDimensions,
 } from '../db/database';
 import { renderProcessedScreenshot } from './canvasRenderer';
+import { PLAYER_ZOOM_CSS, PLAYER_ZOOM_HD_FUNCTIONS, PLAYER_ZOOM_HANDLERS } from './playerExtras';
 
 /**
  * Make JSON safe to embed inside a <script> element: '<' can never form '</script' or '<!--'.
@@ -702,6 +703,7 @@ export async function exportStandaloneHtml(
   const stepsJson = safeJsonForScript(steps);
   const imagesJson = safeJsonForScript(images);
   const metaJson = safeJsonForScript(meta);
+  const sectionGuidesJson = safeJsonForScript([]);
   const pageTitle = escapeHtml(((project.defaultLang === 'ru' ? titleRu : titleEn) || project.pageTitle || 'Interactive Step Guide') + (isSliced ? sliceSuffixEn : ''));
 
   let sourceBlock = '';
@@ -841,7 +843,7 @@ body.edit-mode .bl{pointer-events:auto;cursor:move;outline:1.5px dashed #0ea5e9;
 .ebar code{background:var(--chip);padding:2px 6px;border-radius:4px;font-size:12px}
 .ebar button{border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:5px 10px;border-radius:6px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .ebar button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-</style>
+${PLAYER_ZOOM_CSS}</style>
 </head>
 <body>
 <button class="fsbtn" id="fsx"></button>
@@ -851,12 +853,15 @@ body.edit-mode .bl{pointer-events:auto;cursor:move;outline:1.5px dashed #0ea5e9;
     <div class="tools">
       <button class="fsbtn" id="chbtn" title="Chapters">📑 <span id="chlbl">Chapters</span></button>
       <button class="fsbtn" id="modebtn" title="Toggle Trainer Mode">🎯 <span id="modelbl">Trainer Mode</span></button>
-      <button class="fsbtn" id="thmbtn" title="Theme">🌓</button>
       <button class="fsbtn" id="lsb"></button>
-      <button class="fsbtn" id="fsb" title="F"></button>
-      <div class="seg" role="group" aria-label="Language"${isSingleLang ? ' style="display:none"' : ''}>
-        <button data-lang="en" aria-pressed="false">EN</button>
-        <button data-lang="ru" aria-pressed="false">RU</button>
+      <button class="fsbtn" id="expbtn" title="HD PNG 2560px">&#128248; <span id="explbl">HD PNG</span></button>
+      <div class="tools-right">
+        <button class="fsbtn" id="fsb" title="F"></button>
+        <button class="fsbtn" id="thmbtn" title="Theme">🌓</button>
+        <div class="seg" role="group" aria-label="Language"${isSingleLang ? ' style="display:none"' : ''}>
+          <button data-lang="en" aria-pressed="false">EN</button>
+          <button data-lang="ru" aria-pressed="false">RU</button>
+        </div>
       </div>
     </div>
   </header>
@@ -876,13 +881,31 @@ body.edit-mode .bl{pointer-events:auto;cursor:move;outline:1.5px dashed #0ea5e9;
     <span class="lnote" id="lnote"></span>
   </div>
 
-  <div class="sections" id="sections"></div>
-  <div class="stage">
+  <div class="sec-strip-wrap" id="secStripWrap">
+    <div class="sections" id="sections"></div>
+    <div class="fs-sec-ctrl" id="fsSecCtrl">
+      <button type="button" id="fsRowUp" title="Previous row">&#9650;</button>
+      <button type="button" id="fsRowDn" title="Next row">&#9660;</button>
+      <button type="button" id="fsHideTabs">&#128584; <span id="fsHideLbl">Hide</span></button>
+    </div>
+  </div>
+  <div class="stage" id="stageCard">
     <div class="shotbox" id="shotbox">
+      <div class="shot-hint-pill" id="shotHintPill"></div>
+      <button type="button" class="fs-top-restore" id="fsTopRestore">&#128065; <span id="fsTopRestoreLbl">Sections</span></button>
       <div class="shot" id="shot">
         <img id="img" alt="">
         <div class="hl clickable" id="hl" title="Click here to advance"></div>
         <svg class="cursor" id="cur" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2l15 9.5-6.5 1.6 3.7 6.9-3 1.6-3.7-6.9L4.5 19z" fill="#fff" stroke="#111" stroke-width="1.5" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="shot-ctrls" id="shotCtrls">
+        <button type="button" id="zOut" title="Zoom out">&#8722;</button>
+        <button type="button" id="zReset" title="100%">100%</button>
+        <button type="button" id="zIn" title="Zoom in">+</button>
+        <span class="sc-sep"></span>
+        <button type="button" class="sc-tabs" id="fsShowTabsBtn"></button>
+        <button type="button" class="sc-hd" id="fsExpBtn" title="HD PNG 2560px">&#128248; <span id="fsExplbl">HD PNG</span></button>
+        <button type="button" class="sc-fs" id="shotFsBtn"></button>
       </div>
     </div>
     <div class="panel" id="panel">
@@ -924,7 +947,11 @@ const I18N = {
     chapters:"Chapters",trainerOn:"Trainer Mode (Active)",trainerOff:"Overview Mode",
     jumpTo:"Jump to chapter...",
     say:"Listen",stopSay:"Stop",auto:"Read steps aloud automatically",
-    copy:"Copy",copied:"Copied!",pickSection:"Cut by section..."
+    copy:"Copy",copied:"Copied!",pickSection:"Cut by section...",
+    hdPng:"HD PNG",hdBusy:"Rendering...",hdDone:"Saved HD!",clickExpand:"⛶ Click the screenshot to open it full page",
+    hideTabs:"Hide bar",showTabs:"Show sections",exitShort:"Exit (F)",
+    secOverview:"Section overview",secGoal:"What we do here",secWhy:"Why we do it",secNext:"Up next",
+    secDone:"Section complete!",secBuilt:"What you built",stepLabel:"Steps"
   },
   ru:{
     title:"Интерактивная инструкция",sub:"Пошаговое интерактивное руководство",
@@ -937,7 +964,11 @@ const I18N = {
     chapters:"Разделы",trainerOn:"Режим тренажёра (вкл)",trainerOff:"Режим обзора",
     jumpTo:"Перейти к разделу...",
     say:"Слушать",stopSay:"Стоп",auto:"Читать шаги вслух автоматически",
-    copy:"Копировать",copied:"Скопировано!",pickSection:"Нарезать по разделу..."
+    copy:"Копировать",copied:"Скопировано!",pickSection:"Нарезать по разделу...",
+    hdPng:"Скриншот HD",hdBusy:"Рендер...",hdDone:"Сохранено!",clickExpand:"⛶ Нажмите на скриншот, чтобы открыть на весь экран",
+    hideTabs:"Скрыть",showTabs:"Разделы",exitShort:"Выйти (F)",
+    secOverview:"О разделе",secGoal:"Что делаем",secWhy:"Зачем это нужно",secNext:"Дальше",
+    secDone:"Раздел завершён!",secBuilt:"Что сделано",stepLabel:"Шаги"
   }
 };
 
@@ -950,6 +981,10 @@ let lang = (META.default_lang && I18N[META.default_lang]) ? META.default_lang : 
 const LANG_KEY = "lang:" + (META.title_en || META.title_ru || "");
 ${isSingleLang ? '' : 'try { const s = localStorage.getItem(LANG_KEY); if(s && I18N[s]) lang = s; } catch(e){}'}
 
+const SECTION_GUIDES = ${sectionGuidesJson};
+let showInlineBrief = false;
+let zoomScale = 1, panX = 0, panY = 0;
+let fsRowIdx = 0;
 let i = 0;
 let editOn = false;
 let trainerMode = ${options.interactiveMode === false ? 'false' : 'true'};
@@ -999,6 +1034,13 @@ function fillLessonSections() {
   sel.innerHTML = h;
 }
 
+// Section description (goal, why, outro) for the section that starts at step st
+function findSectionGuide(st) {
+  const title = (st && (st.chapterTitle || st.chapterTitleRu || "")) || "";
+  if (!title) return null;
+  return SECTION_GUIDES.find(g => g.key === title) || SECTION_GUIDES.find(g => g.key && title.indexOf(g.key) === 0) || null;
+}
+${PLAYER_ZOOM_HD_FUNCTIONS}
 function render() {
   if (STEPS.length === 0) return;
   const t = I18N[lang], s = STEPS[i], last = i === STEPS.length - 1;
@@ -1081,6 +1123,7 @@ function render() {
   $("lf").max = $("lt").max = STEPS.length;
   $("chlbl").textContent = t.chapters;
   $("modelbl").textContent = trainerMode ? t.trainerOn : t.trainerOff;
+  updateShotControlsUi();
 
   speechSync();
   fit();
@@ -1112,10 +1155,13 @@ function fit() {
 
 function toggleFS() {
   const on = document.body.classList.toggle("fs");
+  if (!on) document.body.classList.remove("fs-notabs");
+  resetZoom();
   const nav = document.querySelector("nav");
   if (on) document.querySelector(".panel").appendChild(nav);
   else document.querySelector(".wrap").insertBefore(nav, $("hint"));
   fit();
+  updateShotControlsUi();
 }
 
 $("fsb").onclick = $("fsx").onclick = toggleFS;
@@ -1145,21 +1191,15 @@ $("modebtn").onclick = () => {
 // Interactive click on highlight box
 $("hl").onclick = (e) => {
   e.stopPropagation();
-  if (editOn) return;
+  if (editOn || didPan) return;
   const hl = $("hl");
   hl.classList.add("clicked");
   setTimeout(() => hl.classList.remove("clicked"), 300);
   go(i === STEPS.length - 1 ? 0 : i + 1);
 };
 
-// Clicking screenshot outside target in trainer mode shakes/pulses the box
-$("shot").onclick = (e) => {
-  if (trainerMode && e.target.id !== "hl") {
-    const hl = $("hl");
-    hl.style.borderColor = "#f59e0b";
-    setTimeout(() => { hl.style.borderColor = ""; }, 400);
-  }
-};
+// Zoom, pan, click screenshot to open full page, screenshot control bar, HD PNG
+${PLAYER_ZOOM_HANDLERS}
 
 // Dark theme toggle
 $("thmbtn").onclick = () => {
@@ -1177,6 +1217,9 @@ try {
 function cleanClone(doc) {
   doc.querySelector("body").className = "";
   doc.querySelector("#img").removeAttribute("src");
+  doc.querySelector("#shot").style.transform = "";
+  doc.querySelector("#shotbox").className = "shotbox";
+  doc.querySelector("#secStripWrap").className = "sec-strip-wrap";
   doc.querySelector("#dots").innerHTML = "";
   doc.querySelector("#sections").innerHTML = "";
   doc.querySelector("#sections").className = "sections";
@@ -1365,8 +1408,10 @@ function saveEditedHtml() {
   downloadFile(name, "<!doctype html>" + String.fromCharCode(10) + clone.outerHTML, "text/html;charset=utf-8");
 }
 function setEdit(on) {
+  if (on) resetZoom();
   editOn = on;
   document.body.classList.toggle("edit-mode", on);
+  applyZoom();
   if (on) {
     addHandles($("hl"));
     if (!editBar) {
@@ -1526,6 +1571,7 @@ if (SPEECH_OK) {
 
 function go(n) {
   i = Math.max(0, Math.min(STEPS.length - 1, n));
+  resetZoom();
   render();
 }
 
@@ -1554,6 +1600,11 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape" && document.body.classList.contains("fs")) toggleFS();
 });
 
+try {
+  const qp = new URLSearchParams(location.search);
+  const stParam = +(qp.get("step") || 0);
+  if (stParam >= 1 && stParam <= STEPS.length) i = stParam - 1;
+} catch (e) {}
 render();
 try { if (new URLSearchParams(location.search).get("edit") === "1") setEdit(true); } catch (e) {}
 </script>
