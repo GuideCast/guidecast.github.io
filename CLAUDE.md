@@ -19,6 +19,7 @@
   не использовать `instanceof HTMLElement` и подобное.
 - `src/components/common/InteractiveBoxEditor.tsx`: рамка с 8 ручками, курсор, блюр-боксы.
 - `src/services/importerExporter.ts`: импорт папки `steps.json`, импорт/экспорт HTML-плеера (шаблон плеера внутри строки).
+- `src/services/playerExtras.ts`: части плеера строками `String.raw` (зум, полный экран, HD PNG, обзор и итоги, `PLAYER_I18N`); без обратных кавычек и `${` внутри.
 - `src/services/canvasRenderer.ts`: блюр, маска, вырез рамки из блюра, JPEG 0.85, ширина 1600.
 - `src/db/database.ts`: схема Dexie (имя БД `GuideCreationToolDB` и ключи `gct_*` НЕ переименовывать: пропадут гайды у людей) + демо-проект (`createDemoProject`, файл `public/demo/how-to-guide.html`,
   гайд о самом инструменте; пересборка: `scripts/demo/README.md`).

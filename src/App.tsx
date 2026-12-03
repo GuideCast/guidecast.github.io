@@ -1851,6 +1851,12 @@ export default function App() {
                     setActiveProject({ ...activeProject, steps });
                     updateProject(activeProject.id, { steps });
                   }}
+                  overview={activeProject.overview}
+                  endScreen={activeProject.endScreen}
+                  onChangeScreens={(patch) => {
+                    setActiveProject({ ...activeProject, ...patch });
+                    updateProject(activeProject.id, patch);
+                  }}
                 />
 
                 {/* Split long guide into lessons */}

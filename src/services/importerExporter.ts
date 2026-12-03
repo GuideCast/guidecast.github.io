@@ -1,6 +1,10 @@
 import type {
   ActionType,
   BoxRect,
+  EndScreenItem,
+  GuideEndScreen,
+  GuideOverview,
+  SectionGuide,
   GuideProject,
   GuideStep,
   LegacyStep,
@@ -16,7 +20,14 @@ import {
   getImageDimensions,
 } from '../db/database';
 import { renderProcessedScreenshot } from './canvasRenderer';
-import { PLAYER_ZOOM_CSS, PLAYER_ZOOM_HD_FUNCTIONS, PLAYER_ZOOM_HANDLERS } from './playerExtras';
+import {
+  PLAYER_I18N,
+  PLAYER_STRUCT_CSS,
+  PLAYER_STRUCT_FUNCTIONS,
+  PLAYER_ZOOM_CSS,
+  PLAYER_ZOOM_HD_FUNCTIONS,
+  PLAYER_ZOOM_HANDLERS,
+} from './playerExtras';
 
 /**
  * Make JSON safe to embed inside a <script> element: '<' can never form '</script' or '<!--'.
@@ -107,6 +118,36 @@ function extractJsStructure(html: string, varName: string): any {
   if (!match) return null;
 
   return parseBalancedAt(html, match.index + match[0].length - 1);
+}
+
+/**
+ * Raw text of the bracketed literal that starts at html[startIndex] ('{' or '['), strings and comments skipped.
+ */
+function balancedSliceAt(html: string, startIndex: number): string | null {
+  const startChar = html[startIndex];
+  const endChar = startChar === '[' ? ']' : '}';
+  let depth = 0;
+  let inString: string | null = null;
+  let escape = false;
+  for (let i = startIndex; i < html.length; i++) {
+    const char = html[i];
+    if (inString) {
+      if (escape) escape = false;
+      else if (char === '\\') escape = true;
+      else if (char === inString) inString = null;
+      continue;
+    }
+    if (char === '"' || char === "'" || char === '`') {
+      inString = char;
+      continue;
+    }
+    if (char === startChar) depth++;
+    else if (char === endChar) {
+      depth--;
+      if (depth === 0) return html.slice(startIndex, i + 1);
+    }
+  }
+  return null;
 }
 
 /**
@@ -545,6 +586,9 @@ async function buildSourceObject(
     globalBlurBoxes: project.globalBlurBoxes || [],
     pinnedNoteEn: project.pinnedNoteEn,
     pinnedNoteRu: project.pinnedNoteRu,
+    overview: project.overview,
+    endScreen: project.endScreen,
+    playerLabels: project.playerLabels,
     steps: project.steps.map((st) => ({
       id: st.id,
       screenshotId: st.screenshotId,
@@ -559,6 +603,7 @@ async function buildSourceObject(
       keepBlur: st.keepBlur,
       code: st.code,
       blur: st.blur,
+      sectionGuide: st.sectionGuide,
     })),
     screenshots: sourceShots,
   };
@@ -591,6 +636,67 @@ export async function exportBackupHtml(
  * Export standalone, single-file HTML player compatible with template.html,
  * with embedded base64 images, chapters table of contents, and interactive training mode.
  */
+/** True when a section description has at least one non-empty text. */
+export function hasSectionGuideContent(g: SectionGuide | undefined | null): boolean {
+  if (!g) return false;
+  return Object.entries(g).some(([k, v]) => k !== 'isAppendix' && typeof v === 'string' && v.trim() !== '') || !!g.isAppendix;
+}
+
+export function hasOverviewContent(o: GuideOverview | undefined | null): o is GuideOverview {
+  if (!o) return false;
+  return !!(o.titleEn?.trim() || o.titleRu?.trim() || o.subEn?.trim() || o.subRu?.trim() || (o.flow && o.flow.length));
+}
+
+export function hasEndContent(e: GuideEndScreen | undefined | null): e is GuideEndScreen {
+  if (!e) return false;
+  return !!(e.titleEn?.trim() || e.titleRu?.trim() || e.subEn?.trim() || e.subRu?.trim() || e.builtItems?.length || e.nextItems?.length);
+}
+
+/** Drop empty strings so the player shows only what was filled in. */
+function compactGuide(g: SectionGuide): SectionGuide {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(g)) {
+    if (k === 'isAppendix') {
+      if (v) out[k] = true;
+    } else if (typeof v === 'string' && v.trim() !== '') {
+      out[k] = v;
+    }
+  }
+  return out as SectionGuide;
+}
+
+/**
+ * SECTION_GUIDES for the player: one entry per section start, matched by the section title (key).
+ * A slice that starts inside a section takes that section's description too.
+ */
+function buildSectionGuides(
+  steps: StandaloneStep[],
+  activeSteps: GuideStep[],
+  fullSteps: GuideStep[] | null
+): Array<SectionGuide & { key: string }> {
+  const out: Array<SectionGuide & { key: string }> = [];
+  steps.forEach((st, k) => {
+    const key = st.chapterTitle || st.chapterTitleRu;
+    if (!key) return;
+    let g = activeSteps[k]?.sectionGuide;
+    if (!g && k === 0 && fullSteps) {
+      const startIdx = fullSteps.indexOf(activeSteps[0]);
+      for (let j = startIdx - 1; j >= 0; j--) {
+        if (fullSteps[j].chapterTitle || fullSteps[j].chapterTitleRu) {
+          g = fullSteps[j].sectionGuide;
+          break;
+        }
+      }
+    }
+    if (hasSectionGuideContent(g)) out.push({ key, ...compactGuide(g as SectionGuide) });
+  });
+  return out;
+}
+
+function nonEmptyLabels(l: Record<string, string> | undefined): Record<string, string> | undefined {
+  return l && Object.keys(l).length ? l : undefined;
+}
+
 export async function exportStandaloneHtml(
   project: GuideProject,
   screenshots: ScreenshotAsset[],
@@ -698,12 +804,16 @@ export async function exportStandaloneHtml(
     default_lang: project.defaultLang,
     note_en: noteTextToHtml(project.pinnedNoteEn?.trim() || project.pinnedNoteRu?.trim()) || undefined,
     note_ru: noteTextToHtml(project.pinnedNoteRu?.trim() || project.pinnedNoteEn?.trim()) || undefined,
+    labels_en: nonEmptyLabels(project.playerLabels?.en),
+    labels_ru: nonEmptyLabels(project.playerLabels?.ru),
   };
 
   const stepsJson = safeJsonForScript(steps);
   const imagesJson = safeJsonForScript(images);
   const metaJson = safeJsonForScript(meta);
-  const sectionGuidesJson = safeJsonForScript([]);
+  const sectionGuidesJson = safeJsonForScript(buildSectionGuides(steps, activeSteps, isSliced ? project.steps : null));
+  const overviewJson = safeJsonForScript(hasOverviewContent(project.overview) ? project.overview : null);
+  const endGuideJson = safeJsonForScript(hasEndContent(project.endScreen) ? project.endScreen : null);
   const pageTitle = escapeHtml(((project.defaultLang === 'ru' ? titleRu : titleEn) || project.pageTitle || 'Interactive Step Guide') + (isSliced ? sliceSuffixEn : ''));
 
   let sourceBlock = '';
@@ -843,7 +953,7 @@ body.edit-mode .bl{pointer-events:auto;cursor:move;outline:1.5px dashed #0ea5e9;
 .ebar code{background:var(--chip);padding:2px 6px;border-radius:4px;font-size:12px}
 .ebar button{border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:5px 10px;border-radius:6px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .ebar button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-${PLAYER_ZOOM_CSS}</style>
+${PLAYER_ZOOM_CSS}${PLAYER_STRUCT_CSS}</style>
 </head>
 <body>
 <button class="fsbtn" id="fsx"></button>
@@ -851,6 +961,7 @@ ${PLAYER_ZOOM_CSS}</style>
   <header>
     <h1 id="title"></h1>
     <div class="tools">
+      <button class="fsbtn" id="tocbtn" title="Overview" style="display:none">&#128506; <span id="toclbl">Overview</span></button>
       <button class="fsbtn" id="chbtn" title="Chapters">📑 <span id="chlbl">Chapters</span></button>
       <button class="fsbtn" id="modebtn" title="Toggle Trainer Mode">🎯 <span id="modelbl">Trainer Mode</span></button>
       <button class="fsbtn" id="lsb"></button>
@@ -889,6 +1000,7 @@ ${PLAYER_ZOOM_CSS}</style>
       <button type="button" id="fsHideTabs">&#128584; <span id="fsHideLbl">Hide</span></button>
     </div>
   </div>
+  <div class="overview-card" id="tocScreen"></div>
   <div class="stage" id="stageCard">
     <div class="shotbox" id="shotbox">
       <div class="shot-hint-pill" id="shotHintPill"></div>
@@ -913,7 +1025,10 @@ ${PLAYER_ZOOM_CSS}</style>
       <div class="txt">
         <div id="chapterBadgeContainer"></div>
         <span class="chip" id="chip"></span>
+        <div class="sec-mini" id="secMini"></div>
+        <div class="sec-card sec-intro" id="secIntro"></div>
         <p id="text"></p>
+        <div class="sec-card sec-outro" id="secOutro"></div>
         <div class="codebox" id="codebox"><pre id="codepre"></pre><button id="copybtn" type="button"></button></div>
         <div class="speech" id="speech">
           <button class="fsbtn say" id="say" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg><span id="saylbl"></span></button>
@@ -923,7 +1038,8 @@ ${PLAYER_ZOOM_CSS}</style>
     </div>
   </div>
 
-  <nav>
+  <div class="end-card" id="endScreen"></div>
+  <nav id="stepNav">
     <button class="nav" id="prev"></button>
     <div class="dots" id="dots"></div>
     <button class="nav primary" id="next"></button>
@@ -935,44 +1051,10 @@ ${sourceBlock}<script id="app">
 const STEPS = ${stepsJson};
 const IMAGES = ${imagesJson};
 const META = ${metaJson};
-const I18N = {
-  en:{
-    title:"Interactive Step Guide",sub:"Step-by-step walk-through",
-    prev:"Back",next:"Next",done:"Start over",
-    hint:"Tip: click the highlighted box, use arrow keys to navigate, press F for full page.",
-    full:"Full page",lesson:"Cut a lesson",lfrom:"Steps from",lto:"to",
-    lsave:"Save lesson as HTML",lnote:"Saves a separate standalone HTML with only selected steps.",
-    exit:"Exit full page",
-    click:"Click",type:"Type",drag:"Drag",select:"Select",scroll:"Scroll",look:"Notice",step:"Step",
-    chapters:"Chapters",trainerOn:"Trainer Mode (Active)",trainerOff:"Overview Mode",
-    jumpTo:"Jump to chapter...",
-    say:"Listen",stopSay:"Stop",auto:"Read steps aloud automatically",
-    copy:"Copy",copied:"Copied!",pickSection:"Cut by section...",
-    hdPng:"HD PNG",hdBusy:"Rendering...",hdDone:"Saved HD!",clickExpand:"⛶ Click the screenshot to open it full page",
-    hideTabs:"Hide bar",showTabs:"Show sections",exitShort:"Exit (F)",
-    secOverview:"Section overview",secGoal:"What we do here",secWhy:"Why we do it",secNext:"Up next",
-    secDone:"Section complete!",secBuilt:"What you built",stepLabel:"Steps"
-  },
-  ru:{
-    title:"Интерактивная инструкция",sub:"Пошаговое интерактивное руководство",
-    prev:"Назад",next:"Далее",done:"Сначала",
-    hint:"Подсказка: кликайте по рамке, листайте стрелками на клавиатуре, клавиша F — на весь экран.",
-    full:"На всю страницу",lesson:"Нарезать урок",lfrom:"Шаги с",lto:"по",
-    lsave:"Сохранить урок в HTML",lnote:"Сохранится отдельный автономный HTML только с выбранными шагами.",
-    exit:"Свернуть",
-    click:"Нажать",type:"Ввести",drag:"Протянуть",select:"Выбрать",scroll:"Прокрутить",look:"Обратите внимание",step:"Шаг",
-    chapters:"Разделы",trainerOn:"Режим тренажёра (вкл)",trainerOff:"Режим обзора",
-    jumpTo:"Перейти к разделу...",
-    say:"Слушать",stopSay:"Стоп",auto:"Читать шаги вслух автоматически",
-    copy:"Копировать",copied:"Скопировано!",pickSection:"Нарезать по разделу...",
-    hdPng:"Скриншот HD",hdBusy:"Рендер...",hdDone:"Сохранено!",clickExpand:"⛶ Нажмите на скриншот, чтобы открыть на весь экран",
-    hideTabs:"Скрыть",showTabs:"Разделы",exitShort:"Выйти (F)",
-    secOverview:"О разделе",secGoal:"Что делаем",secWhy:"Зачем это нужно",secNext:"Дальше",
-    secDone:"Раздел завершён!",secBuilt:"Что сделано",stepLabel:"Шаги"
-  }
-};
+const I18N = ${safeJsonForScript(PLAYER_I18N)};
 
 for (const l of ["en","ru"]) {
+  if (META["labels_"+l]) Object.assign(I18N[l], META["labels_"+l]);
   if (META["title_"+l]) I18N[l].title = META["title_"+l];
   if (META["sub_"+l]) I18N[l].sub = META["sub_"+l];
 }
@@ -982,11 +1064,14 @@ const LANG_KEY = "lang:" + (META.title_en || META.title_ru || "");
 ${isSingleLang ? '' : 'try { const s = localStorage.getItem(LANG_KEY); if(s && I18N[s]) lang = s; } catch(e){}'}
 
 const SECTION_GUIDES = ${sectionGuidesJson};
+const OVERVIEW = ${overviewJson};
+const END_GUIDE = ${endGuideJson};
 let showInlineBrief = false;
 let zoomScale = 1, panX = 0, panY = 0;
 let fsRowIdx = 0;
 let i = 0;
 let editOn = false;
+let viewMode = (SECTION_GUIDES.length > 0 || OVERVIEW) ? "toc" : "step";
 let trainerMode = ${options.interactiveMode === false ? 'false' : 'true'};
 
 const $ = id => document.getElementById(id);
@@ -1040,12 +1125,35 @@ function findSectionGuide(st) {
   if (!title) return null;
   return SECTION_GUIDES.find(g => g.key === title) || SECTION_GUIDES.find(g => g.key && title.indexOf(g.key) === 0) || null;
 }
-${PLAYER_ZOOM_HD_FUNCTIONS}
+${PLAYER_ZOOM_HD_FUNCTIONS}${PLAYER_STRUCT_FUNCTIONS}
 function render() {
   if (STEPS.length === 0) return;
-  const t = I18N[lang], s = STEPS[i], last = i === STEPS.length - 1;
+  const t = I18N[lang], secs = getSections();
+  let curSec = 0;
+  for (let k = 0; k < secs.length; k++) { if (i >= secs[k].start) curSec = k; }
   document.documentElement.lang = lang;
   $("title").innerHTML = t.title + "<small>" + t.sub + "</small>";
+  const note = META["note_" + lang] || META.note_en || META.note_ru || "";
+  $("wstip").innerHTML = note;
+  $("wstip").style.display = note ? "" : "none";
+  setModeVisibility();
+  renderTopBar(secs, curSec);
+  fillLessonSections();
+  $("fsb").textContent = "⛶ " + t.full;
+  $("fsx").textContent = "✕ " + t.exit + " (F)";
+  $("lsb").textContent = "✂ " + t.lesson;
+  $("lfrom").textContent = t.lfrom;
+  $("lto").textContent = t.lto;
+  $("lsave").textContent = t.lsave;
+  $("lnote").textContent = t.lnote;
+  $("lf").max = $("lt").max = STEPS.length;
+  $("chlbl").textContent = t.chapters;
+  $("modelbl").textContent = trainerMode ? t.trainerOn : t.trainerOff;
+  updateShotControlsUi();
+  document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
+  if (viewMode === "toc") { stopSpeech(); renderToc(secs); window.scrollTo(0, 0); return; }
+  if (viewMode === "end") { stopSpeech(); renderEndScreen(); window.scrollTo(0, 0); return; }
+  const s = STEPS[i], last = i === STEPS.length - 1;
   $("img").src = IMAGES[s.img] || "";
   $("img").alt = t.step + " " + (i+1);
 
@@ -1086,19 +1194,14 @@ function render() {
   } else {
     $("codebox").classList.remove("show");
   }
-  const note = META["note_" + lang] || META.note_en || META.note_ru || "";
-  $("wstip").innerHTML = note;
-  $("wstip").style.display = note ? "" : "none";
+  renderSectionContext(secs, curSec);
   renderBlurs();
   if (editOn) updateEditInfo();
   $("prev").textContent = t.prev;
-  $("prev").disabled = i === 0;
-  $("next").textContent = last ? t.done : t.next;
+  $("prev").disabled = i === 0 && !HAS_TOC;
+  $("next").textContent = last ? (HAS_END ? t.openFinale : t.done) : t.next;
   $("hint").textContent = t.hint;
 
-  const secs = getSections();
-  let curSec = 0;
-  for (let k = 0; k < secs.length; k++) { if (i >= secs[k].start) curSec = k; }
   const many = secs.length >= 2;
   const ds = many ? secs[curSec].start : 0, de = many ? secs[curSec].end : STEPS.length;
   let dh = "";
@@ -1106,28 +1209,10 @@ function render() {
     dh += '<button aria-label="' + t.step + " " + (k + 1) + '"' + (k === i ? ' aria-current="true"' : "") + ' data-k="' + k + '"></button>';
   }
   $("dots").innerHTML = dh;
-  $("sections").classList.toggle("show", many);
-  $("sections").innerHTML = many ? secs.map((sc, k) =>
-    '<button type="button"' + (k === curSec ? ' aria-current="true"' : "") + ' data-sec="' + sc.start + '">' + escHtml(secTitle(sc.st)) + "</button>"
-  ).join("") : "";
-  $("chbtn").style.display = many ? "none" : "";
-  fillLessonSections();
-
-  $("fsb").textContent = "⛶ " + t.full;
-  $("fsx").textContent = "✕ " + t.exit + " (F)";
-  $("lsb").textContent = "✂ " + t.lesson;
-  $("lfrom").textContent = t.lfrom;
-  $("lto").textContent = t.lto;
-  $("lsave").textContent = t.lsave;
-  $("lnote").textContent = t.lnote;
-  $("lf").max = $("lt").max = STEPS.length;
-  $("chlbl").textContent = t.chapters;
-  $("modelbl").textContent = trainerMode ? t.trainerOn : t.trainerOff;
-  updateShotControlsUi();
 
   speechSync();
   fit();
-  document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
+  setTimeout(syncFsSectionStrip, 20);
 }
 
 function fit() {
@@ -1195,7 +1280,7 @@ $("hl").onclick = (e) => {
   const hl = $("hl");
   hl.classList.add("clicked");
   setTimeout(() => hl.classList.remove("clicked"), 300);
-  go(i === STEPS.length - 1 ? 0 : i + 1);
+  goNext();
 };
 
 // Zoom, pan, click screenshot to open full page, screenshot control bar, HD PNG
@@ -1220,6 +1305,12 @@ function cleanClone(doc) {
   doc.querySelector("#shot").style.transform = "";
   doc.querySelector("#shotbox").className = "shotbox";
   doc.querySelector("#secStripWrap").className = "sec-strip-wrap";
+  for (const [id, cls] of [["tocScreen", "overview-card"], ["endScreen", "end-card"], ["secIntro", "sec-card sec-intro"], ["secOutro", "sec-card sec-outro"], ["secMini", "sec-mini"]]) {
+    doc.querySelector("#" + id).innerHTML = "";
+    doc.querySelector("#" + id).className = cls;
+  }
+  doc.querySelector("#stageCard").style.display = "";
+  doc.querySelector("#stepNav").style.display = "";
   doc.querySelector("#dots").innerHTML = "";
   doc.querySelector("#sections").innerHTML = "";
   doc.querySelector("#sections").className = "sections";
@@ -1240,8 +1331,12 @@ $("lsec").onchange = e => {
 };
 $("sections").onclick = e => {
   const b = e.target.closest("button");
-  if (b && b.dataset.sec !== undefined) go(+b.dataset.sec);
+  if (!b) return;
+  if (b.dataset.mode === "toc") openToc();
+  else if (b.dataset.mode === "end") openEnd();
+  else if (b.dataset.sec !== undefined) go(+b.dataset.sec);
 };
+$("tocbtn").onclick = () => openToc();
 $("text").onclick = e => {
   const c = e.target.closest && e.target.closest("code.cp");
   if (!c) return;
@@ -1571,12 +1666,14 @@ if (SPEECH_OK) {
 
 function go(n) {
   i = Math.max(0, Math.min(STEPS.length - 1, n));
+  viewMode = "step";
+  showInlineBrief = false;
   resetZoom();
   render();
 }
 
-$("prev").onclick = () => go(i - 1);
-$("next").onclick = () => go(i === STEPS.length - 1 ? 0 : i + 1);
+$("prev").onclick = () => goPrev();
+$("next").onclick = () => goNext();
 
 $("dots").onclick = e => {
   const k = e.target.dataset.k;
@@ -1594,22 +1691,305 @@ document.querySelector(".seg").onclick = e => {
 document.addEventListener("keydown", e => {
   const tg = e.target, tn = tg && tg.tagName;
   if (tn === "INPUT" || tn === "SELECT" || tn === "TEXTAREA" || (tg && tg.isContentEditable)) return;
-  if (e.key === "ArrowRight") go(i + 1);
-  if (e.key === "ArrowLeft") go(i - 1);
-  if ((e.key === "f" || e.key === "F" || e.key === "а" || e.key === "А") && !e.ctrlKey && !e.metaKey && !e.altKey) toggleFS();
+  if (e.key === "ArrowRight") {
+    if (viewMode === "toc") go(0);
+    else if (viewMode === "step") { if (i < STEPS.length - 1 || HAS_END) goNext(); }
+  }
+  if (e.key === "ArrowLeft") {
+    if (viewMode === "end") go(STEPS.length - 1);
+    else if (viewMode === "step") goPrev();
+  }
+  if (viewMode === "step" && (e.key === "f" || e.key === "F" || e.key === "а" || e.key === "А") && !e.ctrlKey && !e.metaKey && !e.altKey) toggleFS();
   if (e.key === "Escape" && document.body.classList.contains("fs")) toggleFS();
 });
 
 try {
   const qp = new URLSearchParams(location.search);
   const stParam = +(qp.get("step") || 0);
-  if (stParam >= 1 && stParam <= STEPS.length) i = stParam - 1;
+  if (stParam >= 1 && stParam <= STEPS.length) { i = stParam - 1; viewMode = "step"; }
+  if (qp.get("edit") === "1") viewMode = "step";
 } catch (e) {}
 render();
 try { if (new URLSearchParams(location.search).get("edit") === "1") setEdit(true); } catch (e) {}
 </script>
 </body>
 </html>`;
+}
+
+// ---------- Structured guides (overview screen, section descriptions, final screen) ----------
+
+const GUIDE_TEXT_KEYS = [
+  'badgeEn', 'badgeRu', 'shortEn', 'shortRu', 'goalEn', 'goalRu', 'whyEn', 'whyRu',
+  'outroEn', 'outroRu', 'nextEn', 'nextRu',
+] as const;
+
+function optStr(v: unknown): string | undefined {
+  return typeof v === 'string' && v.trim() !== '' ? v : undefined;
+}
+
+function cleanSectionGuide(raw: any): SectionGuide | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const g: SectionGuide = {};
+  for (const k of GUIDE_TEXT_KEYS) {
+    const v = optStr(raw[k]);
+    if (v) g[k] = v;
+  }
+  if (raw.isAppendix) g.isAppendix = true;
+  return hasSectionGuideContent(g) ? g : undefined;
+}
+
+function cleanOverview(raw: any): GuideOverview | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o: GuideOverview = {
+    titleEn: optStr(raw.titleEn),
+    titleRu: optStr(raw.titleRu),
+    subEn: optStr(raw.subEn),
+    subRu: optStr(raw.subRu),
+  };
+  if (Array.isArray(raw.flow)) {
+    const flow = raw.flow
+      .filter((n: any) => n && (optStr(n.titleEn) || optStr(n.titleRu)))
+      .map((n: any) => ({
+        titleEn: optStr(n.titleEn) || optStr(n.titleRu) || '',
+        titleRu: optStr(n.titleRu),
+        subEn: optStr(n.subEn),
+        subRu: optStr(n.subRu),
+      }));
+    if (flow.length) o.flow = flow;
+  }
+  return hasOverviewContent(o) ? o : undefined;
+}
+
+function cleanItems(raw: any): EndScreenItem[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const items = raw
+    .filter((it: any) => it && (optStr(it.en) || optStr(it.ru)))
+    .map((it: any) => ({ en: optStr(it.en) || optStr(it.ru) || '', ru: optStr(it.ru) }));
+  return items.length ? items : undefined;
+}
+
+function cleanEndScreen(raw: any): GuideEndScreen | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const e: GuideEndScreen = {};
+  for (const k of [
+    'titleEn', 'titleRu', 'subEn', 'subRu', 'builtTitleEn', 'builtTitleRu', 'nextTitleEn', 'nextTitleRu',
+    'roleEn', 'roleRu', 'tocWhyEn', 'tocWhyRu',
+  ] as const) {
+    const v = optStr(raw[k]);
+    if (v) e[k] = v;
+  }
+  const built = cleanItems(raw.builtItems);
+  const next = cleanItems(raw.nextItems);
+  if (built) e.builtItems = built;
+  if (next) e.nextItems = next;
+  return hasEndContent(e) ? e : undefined;
+}
+
+function cleanLabelMap(raw: any): Record<string, string> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (/^\w+$/.test(k) && typeof v === 'string') out[k] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+function cleanLabels(raw: any): GuideProject['playerLabels'] {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const en = cleanLabelMap(raw.en);
+  const ru = cleanLabelMap(raw.ru);
+  return en || ru ? { en, ru } : undefined;
+}
+
+function parseJsString(lit: string): string {
+  try {
+    return JSON.parse(lit);
+  } catch {
+    return lit.slice(1, -1);
+  }
+}
+
+function decodeBasicEntities(t: string): string {
+  return t.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
+}
+
+/**
+ * Player texts of a hand-made player (I18N = {en:{key:"..."}, ru:{...}}), read without running its code.
+ */
+function readPlayerI18n(html: string): { en: Record<string, string>; ru: Record<string, string> } | null {
+  const m = /const\s+I18N\s*=\s*\{/.exec(html);
+  if (!m) return null;
+  const body = balancedSliceAt(html, m.index + m[0].length - 1);
+  if (!body) return null;
+  const out: { en: Record<string, string>; ru: Record<string, string> } = { en: {}, ru: {} };
+  for (const l of ['en', 'ru'] as const) {
+    const lm = new RegExp(`["']?${l}["']?\\s*:\\s*\\{`).exec(body);
+    if (!lm) continue;
+    const block = balancedSliceAt(body, lm.index + lm[0].length - 1) || '';
+    const pair = /["']?(\w+)["']?\s*:\s*("(?:[^"\\]|\\.)*")/g;
+    let pm: RegExpExecArray | null;
+    while ((pm = pair.exec(block)) !== null) out[l][pm[1]] = parseJsString(pm[2]);
+  }
+  return out;
+}
+
+/**
+ * `const NAME = isRu ? <ru> : <en>;` with string literals, optionally joined with STEPS.length ("{steps}").
+ */
+function readRuEnTernary(code: string, name: string): { ru: string; en: string } | null {
+  const m = new RegExp(`const\\s+${name}\\s*=\\s*isRu\\s*\\?`).exec(code);
+  if (!m) return null;
+  let pos = m.index + m[0].length;
+  const parts: string[][] = [[], []];
+  let side = 0;
+  const tok = /\s*(?:("(?:[^"\\]|\\.)*")|(STEPS\.length)|(\+)|(:)|(;))/y;
+  tok.lastIndex = pos;
+  for (;;) {
+    const t = tok.exec(code);
+    if (!t) return null;
+    pos = tok.lastIndex;
+    if (t[1]) parts[side].push(parseJsString(t[1]));
+    else if (t[2]) parts[side].push('{steps}');
+    else if (t[4]) {
+      if (side === 1) return null;
+      side = 1;
+    } else if (t[5]) break;
+  }
+  return { ru: parts[0].join(''), en: parts[1].join('') };
+}
+
+/** Flow strip of a hand-made renderToc: `const flow = isRu ? [[title, sub], ...] : [...]`. */
+function readFlow(code: string): GuideOverview['flow'] {
+  const m = /const\s+flow\s*=\s*isRu\s*\?\s*\[/.exec(code);
+  if (!m) return undefined;
+  const ruText = balancedSliceAt(code, m.index + m[0].length - 1);
+  if (!ruText) return undefined;
+  const rest = code.slice(m.index + m[0].length - 1 + ruText.length);
+  const em = /^\s*:\s*\[/.exec(rest);
+  const enText = em ? balancedSliceAt(rest, em[0].length - 1) : null;
+  const pairs = (txt: string) => {
+    const out: string[][] = [];
+    const re = /\[\s*("(?:[^"\\]|\\.)*")\s*,\s*("(?:[^"\\]|\\.)*")\s*\]/g;
+    let pm: RegExpExecArray | null;
+    while ((pm = re.exec(txt)) !== null) out.push([parseJsString(pm[1]), parseJsString(pm[2])]);
+    return out;
+  };
+  const ru = pairs(ruText);
+  const en = enText ? pairs(enText) : ru;
+  const n = Math.max(ru.length, en.length);
+  const flow = [];
+  for (let k = 0; k < n; k++) {
+    flow.push({
+      titleEn: (en[k] || ru[k])[0],
+      titleRu: (ru[k] || en[k])[0],
+      subEn: (en[k] || ru[k])[1] || undefined,
+      subRu: (ru[k] || en[k])[1] || undefined,
+    });
+  }
+  return flow.length ? flow : undefined;
+}
+
+/** Code of one top-level `function name(...) {...}` of the player script. */
+function functionSource(html: string, name: string): string {
+  const m = new RegExp(`function\\s+${name}\\s*\\([^)]*\\)\\s*\\{`).exec(html);
+  if (!m) return '';
+  return balancedSliceAt(html, m.index + m[0].length - 1) || '';
+}
+
+interface StructuredGuideData {
+  guides: Array<SectionGuide & { key: string }>;
+  overview?: GuideOverview;
+  endScreen?: GuideEndScreen;
+  labels?: GuideProject['playerLabels'];
+}
+
+/**
+ * Overview screen, section descriptions, final screen and changed player texts of an HTML guide:
+ * the GuideCast format (SECTION_GUIDES, OVERVIEW, END_GUIDE, META.labels_*) and the hand-tuned Fabric
+ * player, where the overview texts live inside renderToc / exportHdPng.
+ */
+function readStructuredGuide(html: string, rawMeta: any): StructuredGuideData {
+  const rawGuides = extractJsStructure(html, 'SECTION_GUIDES');
+  const guides: StructuredGuideData['guides'] = [];
+  if (Array.isArray(rawGuides)) {
+    for (const g of rawGuides) {
+      const key = optStr(g?.key);
+      const clean = cleanSectionGuide(g);
+      if (key && clean) guides.push({ key, ...clean });
+    }
+  }
+  let overview = cleanOverview(extractJsStructure(html, 'OVERVIEW'));
+  const endRaw = extractJsStructure(html, 'END_GUIDE');
+  const endScreen = cleanEndScreen(endRaw) || (endRaw ? {} : undefined);
+  let labels = cleanLabels({ en: rawMeta?.labels_en, ru: rawMeta?.labels_ru });
+
+  // Hand-made player: texts are in the code of renderToc and exportHdPng
+  const tocCode = functionSource(html, 'renderToc');
+  const isHandMade = !!tocCode && !/OVERVIEW/.test(tocCode);
+  if (isHandMade) {
+    const title = readRuEnTernary(tocCode, 'heroTitle');
+    const sub = readRuEnTernary(tocCode, 'heroSub');
+    overview = cleanOverview({
+      titleEn: title?.en,
+      titleRu: title?.ru,
+      subEn: sub?.en,
+      subRu: sub?.ru,
+      flow: readFlow(tocCode),
+    });
+    const extraLabels: { en: Record<string, string>; ru: Record<string, string> } = { en: {}, ru: {} };
+    const fin = /escHtml\(isRu \? ("(?:[^"\\]|\\.)*") : ("(?:[^"\\]|\\.)*")\) \+ '<\/span><span class="toc-role">([^<]*)<\/span>/.exec(tocCode);
+    if (fin) {
+      extraLabels.ru.finaleRange = parseJsString(fin[1]);
+      extraLabels.en.finaleRange = parseJsString(fin[2]);
+      if (endScreen) {
+        const role = decodeBasicEntities(fin[3]).trim();
+        if (role) {
+          endScreen.roleEn = role;
+          endScreen.roleRu = role;
+        }
+      }
+    }
+    const hdCode = functionSource(html, 'exportHdPng');
+    const why = /why:\s*isRu\s*\?\s*("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*")/.exec(hdCode);
+    if (why && endScreen) {
+      endScreen.tocWhyRu = parseJsString(why[1]);
+      endScreen.tocWhyEn = parseJsString(why[2]);
+    }
+    // Player texts the author changed: everything that differs from GuideCast defaults
+    const i18n = readPlayerI18n(html);
+    if (i18n) {
+      for (const l of ['en', 'ru'] as const) {
+        for (const [k, v] of Object.entries(i18n[l])) {
+          if (k === 'title' || k === 'sub') continue;
+          if (k in PLAYER_I18N[l] && PLAYER_I18N[l][k] !== v) extraLabels[l][k] = v;
+        }
+      }
+    }
+    labels = cleanLabels({
+      en: { ...extraLabels.en, ...(labels?.en || {}) },
+      ru: { ...extraLabels.ru, ...(labels?.ru || {}) },
+    });
+  }
+  return {
+    guides,
+    overview,
+    endScreen: endScreen && hasEndContent(endScreen) ? endScreen : undefined,
+    labels,
+  };
+}
+
+/** Put each description on the step that starts its section (match by title, as the player does). */
+function attachSectionGuides(steps: GuideStep[], guides: StructuredGuideData['guides']): void {
+  if (!guides.length) return;
+  for (const st of steps) {
+    const title = st.chapterTitle || st.chapterTitleRu || '';
+    if (!title) continue;
+    const g = guides.find((x) => x.key === title) || guides.find((x) => x.key && title.indexOf(x.key) === 0);
+    if (!g) continue;
+    const { key: _key, ...rest } = g;
+    void _key;
+    st.sectionGuide = rest;
+  }
 }
 
 /**
@@ -1640,6 +2020,7 @@ export async function importFromStandaloneHtml(file: File): Promise<GuideProject
   const rawSections = extractJsStructure(html, 'SECTIONS');
   // Pinned note (id="wstip" in the player, texts live in `const TIPS = {en, ru}`)
   const rawTips = /id=["']wstip["']/.test(html) ? extractJsStructure(html, 'TIPS') : null;
+  const structured = readStructuredGuide(html, rawMeta);
 
   const projectId = generateId();
   const assetMap = new Map<string, ScreenshotAsset>();
@@ -1748,6 +2129,8 @@ export async function importFromStandaloneHtml(file: File): Promise<GuideProject
     }
   }
 
+  attachSectionGuides(steps, structured.guides);
+
   const baseFileName = file.name.replace(/\.[^/.]+$/, '');
   const titleEn = rawMeta.title_en || rawMeta.titleEn || extractedTitle || baseFileName || 'Interactive Step Guide';
   const titleRu = rawMeta.title_ru || rawMeta.titleRu || rawMeta.title_en || extractedTitle || baseFileName || 'Интерактивное руководство';
@@ -1767,6 +2150,9 @@ export async function importFromStandaloneHtml(file: File): Promise<GuideProject
     globalBlurBoxes: [],
     pinnedNoteEn: noteHtmlToText(rawTips?.en || rawMeta.note_en) || undefined,
     pinnedNoteRu: noteHtmlToText(rawTips?.ru || rawMeta.note_ru) || undefined,
+    overview: structured.overview,
+    endScreen: structured.endScreen,
+    playerLabels: structured.labels,
     steps,
     createdAt: Date.now(),
     updatedAt: Date.now(),
@@ -1837,6 +2223,7 @@ export async function createSubProjectFromRange(
       if (project.steps[k].chapterTitle) {
         newSteps[0].chapterTitle = project.steps[k].chapterTitle;
         newSteps[0].chapterTitleRu = project.steps[k].chapterTitleRu;
+        if (project.steps[k].sectionGuide) newSteps[0].sectionGuide = { ...project.steps[k].sectionGuide };
         break;
       }
     }
@@ -1856,6 +2243,11 @@ export async function createSubProjectFromRange(
     subRu: project.subRu,
     defaultLang: project.defaultLang,
     globalBlurBoxes: (project.globalBlurBoxes || []).map((b) => ({ ...b })),
+    pinnedNoteEn: project.pinnedNoteEn,
+    pinnedNoteRu: project.pinnedNoteRu,
+    overview: project.overview,
+    endScreen: project.endScreen,
+    playerLabels: project.playerLabels,
     steps: newSteps,
     createdAt: Date.now(),
     updatedAt: Date.now(),
@@ -1923,6 +2315,7 @@ async function tryImportEmbeddedSource(html: string): Promise<GuideProject | nul
     }
     if (s.voiceDraft !== undefined && s.voiceDraft !== null) step.voiceDraft = s.voiceDraft;
     if (s.keepBlur !== undefined && s.keepBlur !== null) step.keepBlur = Boolean(s.keepBlur);
+    if (s.sectionGuide && typeof s.sectionGuide === 'object') step.sectionGuide = cleanSectionGuide(s.sectionGuide);
     return step;
   });
 
@@ -1937,6 +2330,9 @@ async function tryImportEmbeddedSource(html: string): Promise<GuideProject | nul
     globalBlurBoxes: Array.isArray(src.globalBlurBoxes) ? src.globalBlurBoxes.map(cleanBox) : [],
     pinnedNoteEn: src.pinnedNoteEn || undefined,
     pinnedNoteRu: src.pinnedNoteRu || undefined,
+    overview: cleanOverview(src.overview),
+    endScreen: cleanEndScreen(src.endScreen),
+    playerLabels: cleanLabels(src.playerLabels),
     steps,
     createdAt: Date.now(),
     updatedAt: Date.now(),

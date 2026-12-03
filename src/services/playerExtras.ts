@@ -127,7 +127,7 @@ function updateShotControlsUi() {
   const t = I18N[lang];
   const isFs = document.body.classList.contains("fs");
   const noTabs = document.body.classList.contains("fs-notabs");
-  if ($("shotHintPill")) $("shotHintPill").textContent = t.clickExpand;
+  if ($("shotHintPill")) $("shotHintPill").innerHTML = t.clickExpand;
   if ($("shotFsBtn")) $("shotFsBtn").textContent = isFs ? ("✕ " + t.exitShort) : ("⛶ " + t.full);
   if ($("fsHideLbl")) $("fsHideLbl").textContent = t.hideTabs;
   if ($("fsTopRestoreLbl")) $("fsTopRestoreLbl").textContent = t.showTabs;
@@ -349,18 +349,18 @@ function exportHdStep() {
   let panelBodyH = 44;
   const isFirst = sc && i === sc.start;
   const isLast = sc && i === sc.end - 1;
-  const showIntro = !!(g && (isFirst || showInlineBrief));
-  const showOutro = !!(g && isLast);
+  const showIntro = !!(g && (isFirst || showInlineBrief) && (L(g, "goal") || L(g, "why")));
+  const showOutro = !!(g && isLast && (L(g, "outro") || L(g, "next")));
   let introH = 0, outroH = 0, codeH = 0;
   if (showIntro) {
-    introH = 52 + layoutRichText(mctx, "<b>" + t.secGoal + ":</b> " + escHtml(isRu ? g.goalRu : g.goalEn), 0, 0, txtW - 36, 22, 31, pal, false) + 8 + layoutRichText(mctx, "<b>" + t.secWhy + ":</b> " + escHtml(isRu ? g.whyRu : g.whyEn), 0, 0, txtW - 36, 22, 31, pal, false) + 18;
+    introH = 52 + layoutRichText(mctx, "<b>" + t.secGoal + ":</b> " + escHtml(L(g, "goal")), 0, 0, txtW - 36, 22, 31, pal, false) + 8 + layoutRichText(mctx, "<b>" + t.secWhy + ":</b> " + escHtml(L(g, "why")), 0, 0, txtW - 36, 22, 31, pal, false) + 18;
     panelBodyH += introH + 14;
   }
   const stepHtml = s[lang] || s.ru || s.en || "";
   const textH = layoutRichText(mctx, stepHtml, 0, 0, txtW, 28, 40, pal, false);
   panelBodyH += textH + 12;
   if (showOutro) {
-    outroH = 52 + layoutRichText(mctx, "<b>" + t.secBuilt + ":</b> " + escHtml(isRu ? g.outroRu : g.outroEn), 0, 0, txtW - 36, 22, 31, pal, false) + 8 + layoutRichText(mctx, "<b>" + t.secNext + ":</b> " + escHtml(isRu ? g.nextRu : g.nextEn), 0, 0, txtW - 36, 22, 31, pal, false) + 18;
+    outroH = 52 + layoutRichText(mctx, "<b>" + t.secBuilt + ":</b> " + escHtml(L(g, "outro")), 0, 0, txtW - 36, 22, 31, pal, false) + 8 + layoutRichText(mctx, "<b>" + t.secNext + ":</b> " + escHtml(L(g, "next")), 0, 0, txtW - 36, 22, 31, pal, false) + 18;
     panelBodyH += outroH + 14;
   }
   if (s.code) {
@@ -484,10 +484,10 @@ function exportHdStep() {
     rr(ctx, P + txtX, by, txtW, introH, 12); ctx.fill(); ctx.stroke();
     ctx.fillStyle = pal.accent; ctx.fillRect(P + txtX, by + 6, 6, introH - 12);
     ctx.fillStyle = pal.ink; ctx.font = '700 22px system-ui, sans-serif';
-    ctx.fillText("🎯 " + t.secOverview + " · " + t.stepLabel + " " + (sc.start + 1) + "-" + sc.end, P + txtX + 20, by + 26);
+    ctx.fillText("🎯 " + t.secOverview + " · " + t.stepLabel + " " + (sc.start + 1) + "–" + sc.end, P + txtX + 20, by + 26);
     let iy = by + 50;
-    iy += layoutRichText(ctx, "<b>" + t.secGoal + ":</b> " + escHtml(isRu ? g.goalRu : g.goalEn), P + txtX + 20, iy, txtW - 36, 22, 31, pal, true) + 8;
-    layoutRichText(ctx, "<b>" + t.secWhy + ":</b> " + escHtml(isRu ? g.whyRu : g.whyEn), P + txtX + 20, iy, txtW - 36, 22, 31, pal, true);
+    iy += layoutRichText(ctx, "<b>" + t.secGoal + ":</b> " + escHtml(L(g, "goal")), P + txtX + 20, iy, txtW - 36, 22, 31, pal, true) + 8;
+    layoutRichText(ctx, "<b>" + t.secWhy + ":</b> " + escHtml(L(g, "why")), P + txtX + 20, iy, txtW - 36, 22, 31, pal, true);
     by += introH + 14;
   }
 
@@ -500,8 +500,8 @@ function exportHdStep() {
     ctx.fillStyle = pal.ink; ctx.font = '700 22px system-ui, sans-serif';
     ctx.fillText("✅ " + t.secDone, P + txtX + 20, by + 26);
     let oy = by + 50;
-    oy += layoutRichText(ctx, "<b>" + t.secBuilt + ":</b> " + escHtml(isRu ? g.outroRu : g.outroEn), P + txtX + 20, oy, txtW - 36, 22, 31, pal, true) + 8;
-    layoutRichText(ctx, "<b>" + t.secNext + ":</b> " + escHtml(isRu ? g.nextRu : g.nextEn), P + txtX + 20, oy, txtW - 36, 22, 31, pal, true);
+    oy += layoutRichText(ctx, "<b>" + t.secBuilt + ":</b> " + escHtml(L(g, "outro")), P + txtX + 20, oy, txtW - 36, 22, 31, pal, true) + 8;
+    layoutRichText(ctx, "<b>" + t.secNext + ":</b> " + escHtml(L(g, "next")), P + txtX + 20, oy, txtW - 36, 22, 31, pal, true);
     by += outroH + 14;
   }
 
@@ -578,4 +578,589 @@ $("fsShowTabsBtn").onclick = e => { e.stopPropagation(); toggleNoTabs(); };
 $("fsTopRestore").onclick = e => { e.stopPropagation(); toggleNoTabs(false); };
 $("expbtn").onclick = exportHdPng;
 $("fsExpBtn").onclick = e => { e.stopPropagation(); exportHdPng(); };
+`;
+
+/**
+ * Default player texts. A project can override any of them (GuideProject.playerLabels, kept from an imported guide);
+ * the export writes the overrides into META.labels_en / labels_ru. tocPill, endPill and clickExpand may hold HTML entities.
+ */
+export const PLAYER_I18N: { en: Record<string, string>; ru: Record<string, string> } = {
+  en: {
+    title: "Interactive Step Guide",
+    sub: "Step-by-step walk-through",
+    prev: "Back",
+    next: "Next",
+    done: "Start over",
+    hint: "Tip: click the highlighted box, use arrow keys to navigate, press F for full page.",
+    full: "Full page",
+    lesson: "Cut a lesson",
+    lfrom: "Steps from",
+    lto: "to",
+    lsave: "Save lesson as HTML",
+    lnote: "Saves a separate standalone HTML with only selected steps.",
+    exit: "Exit full page",
+    click: "Click",
+    type: "Type",
+    drag: "Drag",
+    select: "Select",
+    scroll: "Scroll",
+    look: "Notice",
+    step: "Step",
+    chapters: "Chapters",
+    trainerOn: "Trainer Mode (Active)",
+    trainerOff: "Overview Mode",
+    jumpTo: "Jump to chapter...",
+    say: "Listen",
+    stopSay: "Stop",
+    auto: "Read steps aloud automatically",
+    copy: "Copy",
+    copied: "Copied!",
+    pickSection: "Cut by section...",
+    hdPng: "HD PNG",
+    hdBusy: "Rendering...",
+    hdDone: "Saved HD!",
+    clickExpand: "⛶ Click the screenshot to open it full page",
+    hideTabs: "Hide bar",
+    showTabs: "Show sections",
+    exitShort: "Exit (F)",
+    secOverview: "Section overview",
+    secGoal: "What we do here",
+    secWhy: "Why we do it",
+    secNext: "Up next",
+    secDone: "Section complete!",
+    secBuilt: "What you built",
+    stepLabel: "Steps",
+    overview: "Overview",
+    startGuide: "Start from step 1",
+    jumpFinale: "Summary and what's next",
+    nextSec: "Next section",
+    openFinale: "Open the summary",
+    openAppendix: "Optional section",
+    briefBtn: "Section goal",
+    closeBrief: "Hide goal",
+    tocPill: "&#128506; Overview",
+    endPill: "&#127937; Summary",
+    countLabel: "steps",
+    ofLabel: "of",
+    mainBadge: "Main path",
+    backToSteps: "Review from step 1",
+    finaleRange: "Finale & next",
+    tocSub: "{steps} steps. Pick a section or start from step 1.",
+  },
+  ru: {
+    title: "Интерактивная инструкция",
+    sub: "Пошаговое интерактивное руководство",
+    prev: "Назад",
+    next: "Далее",
+    done: "Сначала",
+    hint: "Подсказка: кликайте по рамке, листайте стрелками на клавиатуре, клавиша F — на весь экран.",
+    full: "На всю страницу",
+    lesson: "Нарезать урок",
+    lfrom: "Шаги с",
+    lto: "по",
+    lsave: "Сохранить урок в HTML",
+    lnote: "Сохранится отдельный автономный HTML только с выбранными шагами.",
+    exit: "Свернуть",
+    click: "Нажать",
+    type: "Ввести",
+    drag: "Протянуть",
+    select: "Выбрать",
+    scroll: "Прокрутить",
+    look: "Обратите внимание",
+    step: "Шаг",
+    chapters: "Разделы",
+    trainerOn: "Режим тренажёра (вкл)",
+    trainerOff: "Режим обзора",
+    jumpTo: "Перейти к разделу...",
+    say: "Слушать",
+    stopSay: "Стоп",
+    auto: "Читать шаги вслух автоматически",
+    copy: "Копировать",
+    copied: "Скопировано!",
+    pickSection: "Нарезать по разделу...",
+    hdPng: "Скриншот HD",
+    hdBusy: "Рендер...",
+    hdDone: "Сохранено!",
+    clickExpand: "⛶ Нажмите на скриншот, чтобы открыть на весь экран",
+    hideTabs: "Скрыть",
+    showTabs: "Разделы",
+    exitShort: "Выйти (F)",
+    secOverview: "О разделе",
+    secGoal: "Что делаем",
+    secWhy: "Зачем это нужно",
+    secNext: "Дальше",
+    secDone: "Раздел завершён!",
+    secBuilt: "Что сделано",
+    stepLabel: "Шаги",
+    overview: "Обзор",
+    startGuide: "Начать с шага 1",
+    jumpFinale: "Итоги и что дальше",
+    nextSec: "Следующий раздел",
+    openFinale: "Перейти к итогам",
+    openAppendix: "Дополнительный раздел",
+    briefBtn: "Цель раздела",
+    closeBrief: "Скрыть цель",
+    tocPill: "&#128506; Обзор",
+    endPill: "&#127937; Итоги",
+    countLabel: "шаг.",
+    ofLabel: "из",
+    mainBadge: "Основной путь",
+    backToSteps: "Пройти с шага 1",
+    finaleRange: "Финал и дальше",
+    tocSub: "Шагов: {steps}. Выберите раздел или начните с шага 1.",
+  },
+};
+
+/** Overview screen, section cards, final screen (ported from the hand-tuned Fabric guide, v0.12.0). */
+export const PLAYER_STRUCT_CSS = String.raw`
+/* overview screen, section intro/outro cards, final screen */
+.overview-card, .end-card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px 24px; box-shadow:0 4px 16px rgba(0,0,0,.06); display:none; }
+.overview-card.show, .end-card.show { display:block; }
+.ov-hero { margin-bottom:18px; padding-bottom:16px; border-bottom:1px solid var(--line); }
+.ov-hero h2, .end-hero h2 { margin:0 0 6px; font-size:21px; line-height:1.3; }
+.ov-hero p, .end-hero p { margin:0; color:var(--muted); font-size:15px; line-height:1.5; }
+.flow-strip { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:14px 0 16px; }
+.flow-node { background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:8px 12px; font-size:13px; line-height:1.3; }
+.flow-node b { display:block; color:var(--ink); font-size:13px; }
+.flow-node span { color:var(--muted); font-size:12px; }
+.flow-arrow { color:var(--accent); font-weight:700; font-size:16px; }
+.ov-actions, .end-actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; }
+.cta-btn { border:1px solid var(--line); background:var(--bg); color:var(--ink); padding:10px 18px; border-radius:10px; font:inherit; font-size:14px; font-weight:600; cursor:pointer; transition:.15s; }
+.cta-btn:hover { border-color:var(--accent); color:var(--accent); }
+.cta-btn.primary { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+.cta-btn.primary:hover { filter:brightness(1.06); color:var(--accent-ink); }
+.toc-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:12px; margin-top:14px; }
+.toc-item { text-align:left; width:100%; border:1px solid var(--line); background:var(--bg); color:var(--ink); border-radius:12px; padding:14px 16px; cursor:pointer; transition:.15s; display:flex; flex-direction:column; gap:6px; font:inherit; }
+.toc-item:hover { border-color:var(--accent); transform:translateY(-1px); box-shadow:0 4px 12px rgba(0,0,0,.06); }
+.toc-item.appendix { border-style:dashed; }
+.toc-item.finale { background:linear-gradient(135deg, rgba(15,123,108,.10), rgba(16,185,129,.08)); border-color:var(--accent); }
+.toc-top { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.toc-range { font-size:12px; font-weight:700; color:var(--accent); background:var(--card); border:1px solid var(--line); padding:2px 8px; border-radius:99px; }
+.toc-role { font-size:11px; font-weight:600; color:var(--muted); background:var(--chip); padding:2px 8px; border-radius:99px; }
+.toc-title { font-size:15px; font-weight:700; line-height:1.3; }
+.toc-line { font-size:13px; color:var(--muted); line-height:1.45; }
+.toc-line b { color:var(--ink); }
+.sec-card { margin:0 0 10px; padding:10px 13px; border-radius:10px; border:1px solid var(--line); font-size:14px; line-height:1.45; display:none; }
+.sec-card.show { display:block; }
+.sec-intro { background:rgba(15,123,108,.07); border-left:4px solid var(--accent); }
+.sec-outro { margin:10px 0 0; background:rgba(16,185,129,.09); border-left:4px solid var(--success); }
+.sec-card-hd { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; font-weight:700; margin-bottom:4px; color:var(--ink); }
+.sec-card-body { color:var(--ink); font-size:13.5px; }
+.sec-card-body > div + div { margin-top:4px; }
+.sec-mini { display:none; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:0 0 6px; padding:4px 9px; border-radius:8px; background:var(--bg); border:1px solid var(--line); font-size:12.5px; color:var(--muted); }
+.sec-mini.show { display:flex; }
+.sec-mini button, .sec-card button { border:1px solid var(--line); background:var(--card); color:var(--ink); padding:3px 10px; border-radius:6px; font:inherit; font-size:12px; font-weight:600; cursor:pointer; }
+.sec-mini button:hover, .sec-card button:hover { border-color:var(--accent); color:var(--accent); }
+.sec-card button.primary { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+.end-cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:16px; margin:16px 0; }
+.end-box { background:var(--bg); border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+.end-box h3 { margin:0 0 10px; font-size:16px; color:var(--ink); }
+.end-box.next-box { border-left:4px solid var(--accent); }
+.end-box.done-box { border-left:4px solid var(--success); }
+.end-box ul { margin:0; padding-left:18px; display:flex; flex-direction:column; gap:8px; font-size:14px; line-height:1.45; color:var(--muted); }
+.end-box li b { color:var(--ink); }
+.end-box code { background:var(--chip); padding:1px 5px; border-radius:4px; font-size:12.5px; color:var(--ink); }
+.wrap{max-width:1240px}
+body.fs .sec-mini,body.fs .overview-card,body.fs .end-card{display:none!important}
+body.fs .sec-card{padding:6px 10px;font-size:12.5px;margin:4px 0}
+`;
+
+export const PLAYER_STRUCT_FUNCTIONS = String.raw`
+// ---- Structured guide: overview screen, section intro/outro cards, final screen (v0.12.0) ----
+const HAS_TOC = SECTION_GUIDES.length > 0 || !!OVERVIEW;
+const HAS_END = !!END_GUIDE;
+function L(o, base) {
+  if (!o) return "";
+  const isRu = lang === "ru";
+  const a = o[base + (isRu ? "Ru" : "En")], b = o[base + (isRu ? "En" : "Ru")];
+  return String(a || b || "");
+}
+function itemL(it) { return String((lang === "ru" ? (it.ru || it.en) : (it.en || it.ru)) || ""); }
+function withSteps(str) { return String(str || "").split("{steps}").join(String(STEPS.length)); }
+function tocHeroTitle() { return L(OVERVIEW, "title") || I18N[lang].title; }
+function tocHeroSub() { return withSteps(L(OVERVIEW, "sub") || I18N[lang].tocSub); }
+function tocFlow() { return (OVERVIEW && Array.isArray(OVERVIEW.flow)) ? OVERVIEW.flow.map(n => [L(n, "title"), L(n, "sub")]) : []; }
+
+function setModeVisibility() {
+  const isStep = viewMode === "step";
+  $("tocScreen").classList.toggle("show", viewMode === "toc");
+  $("endScreen").classList.toggle("show", viewMode === "end");
+  $("stageCard").style.display = isStep ? "" : "none";
+  $("stepNav").style.display = isStep ? "" : "none";
+  $("hint").style.display = isStep ? "" : "none";
+  $("modebtn").style.display = isStep ? "" : "none";
+  $("fsb").style.display = isStep ? "" : "none";
+  $("tocbtn").style.display = HAS_TOC ? "" : "none";
+  $("toclbl").textContent = I18N[lang].overview;
+}
+
+function renderTopBar(secs, curSec) {
+  const t = I18N[lang];
+  const many = secs.length >= 2;
+  $("sections").classList.toggle("show", many);
+  $("chbtn").style.display = many ? "none" : "";
+  if (!many) { $("sections").innerHTML = ""; return; }
+  let h = HAS_TOC ? '<button type="button"' + (viewMode === "toc" ? ' aria-current="true"' : "") + ' data-mode="toc">' + t.tocPill + '</button>' : "";
+  h += secs.map((sc, k) =>
+    '<button type="button"' + (viewMode === "step" && k === curSec ? ' aria-current="true"' : "") + ' data-sec="' + sc.start + '">' + escHtml(secTitle(sc.st)) + '</button>'
+  ).join("");
+  if (HAS_END) h += '<button type="button"' + (viewMode === "end" ? ' aria-current="true"' : "") + ' data-mode="end">' + t.endPill + '</button>';
+  $("sections").innerHTML = h;
+}
+
+function tocCards(secs) {
+  const t = I18N[lang];
+  return secs.map(sc => {
+    const g = findSectionGuide(sc.st);
+    return {
+      start: sc.start,
+      range: t.stepLabel + " " + (sc.start + 1) + "–" + sc.end + " · " + (sc.end - sc.start) + " " + t.countLabel,
+      role: (g && L(g, "badge")) || t.mainBadge,
+      title: secTitle(sc.st),
+      goal: g ? L(g, "goal") : "",
+      why: g ? L(g, "why") : "",
+      isApp: !!(g && g.isAppendix)
+    };
+  });
+}
+
+function renderToc(secs) {
+  const t = I18N[lang];
+  const flow = tocFlow();
+  let h = '<div class="ov-hero">';
+  h += '<h2>' + escHtml(tocHeroTitle()) + '</h2>';
+  h += '<p>' + escHtml(tocHeroSub()) + '</p>';
+  if (flow.length) h += '<div class="flow-strip">' + flow.map((n, idx) =>
+    (idx > 0 ? '<span class="flow-arrow">&rarr;</span>' : '') +
+    '<div class="flow-node"><b>' + escHtml(n[0]) + '</b>' + (n[1] ? '<span>' + escHtml(n[1]) + '</span>' : '') + '</div>'
+  ).join("") + '</div>';
+  h += '<div class="ov-actions">';
+  h += '<button type="button" class="cta-btn primary" id="tocStartBtn">&blacktriangleright; ' + escHtml(t.startGuide) + '</button>';
+  if (HAS_END) h += '<button type="button" class="cta-btn" id="tocEndBtn">&#127937; ' + escHtml(t.jumpFinale) + '</button>';
+  h += '</div></div>';
+
+  h += '<div class="toc-grid">';
+  tocCards(secs).forEach(cd => {
+    h += '<button type="button" class="toc-item' + (cd.isApp ? ' appendix' : '') + '" data-sec="' + cd.start + '">';
+    h += '<div class="toc-top"><span class="toc-range">' + escHtml(cd.range) + '</span><span class="toc-role">' + escHtml(cd.role) + '</span></div>';
+    h += '<div class="toc-title">' + escHtml(cd.title) + '</div>';
+    if (cd.goal) h += '<div class="toc-line"><b>' + escHtml(t.secGoal) + ':</b> ' + escHtml(cd.goal) + '</div>';
+    if (cd.why) h += '<div class="toc-line"><b>' + escHtml(t.secWhy) + ':</b> ' + escHtml(cd.why) + '</div>';
+    h += '</button>';
+  });
+  if (HAS_END) {
+    const role = L(END_GUIDE, "role");
+    h += '<button type="button" class="toc-item finale" data-mode="end">';
+    h += '<div class="toc-top"><span class="toc-range">' + escHtml(t.finaleRange) + '</span>' + (role ? '<span class="toc-role">' + escHtml(role) + '</span>' : '') + '</div>';
+    h += '<div class="toc-title">&#127937; ' + escHtml(L(END_GUIDE, "title") || t.jumpFinale) + '</div>';
+    if (L(END_GUIDE, "sub")) h += '<div class="toc-line">' + escHtml(L(END_GUIDE, "sub")) + '</div>';
+    h += '</button>';
+  }
+  h += '</div>';
+
+  $("tocScreen").innerHTML = h;
+  $("tocStartBtn").onclick = () => go(0);
+  if ($("tocEndBtn")) $("tocEndBtn").onclick = () => openEnd();
+  $("tocScreen").querySelectorAll("[data-sec]").forEach(b => { b.onclick = () => go(+b.dataset.sec); });
+  $("tocScreen").querySelectorAll("[data-mode='end']").forEach(b => { b.onclick = () => openEnd(); });
+}
+
+function appendixSection() {
+  return getSections().find(sc => { const g = findSectionGuide(sc.st); return g && g.isAppendix; }) || null;
+}
+
+function renderEndScreen() {
+  const t = I18N[lang];
+  const appSec = appendixSection();
+  const built = END_GUIDE.builtItems || [], next = END_GUIDE.nextItems || [];
+  let h = '<div class="end-hero">';
+  h += '<h2>&#127881; ' + escHtml(L(END_GUIDE, "title") || t.jumpFinale) + '</h2>';
+  if (L(END_GUIDE, "sub")) h += '<p>' + escHtml(L(END_GUIDE, "sub")) + '</p>';
+  h += '</div>';
+  if (built.length || next.length) {
+    h += '<div class="end-cols">';
+    if (built.length) {
+      h += '<div class="end-box done-box"><h3>&#9989; ' + escHtml(L(END_GUIDE, "builtTitle") || t.secBuilt) + '</h3><ul>';
+      h += built.map(it => '<li>' + itemL(it) + '</li>').join("");
+      h += '</ul></div>';
+    }
+    if (next.length) {
+      h += '<div class="end-box next-box"><h3>&#128640; ' + escHtml(L(END_GUIDE, "nextTitle") || t.secNext) + '</h3><ul>';
+      h += next.map(it => '<li>' + itemL(it) + '</li>').join("");
+      h += '</ul></div>';
+    }
+    h += '</div>';
+  }
+  h += '<div class="end-actions">';
+  if (HAS_TOC) h += '<button type="button" class="cta-btn primary" id="endTocBtn">&#128506; ' + escHtml(t.overview) + '</button>';
+  if (appSec) h += '<button type="button" class="cta-btn" id="endAppBtn">&#128295; ' + escHtml(t.openAppendix) + '</button>';
+  h += '<button type="button" class="cta-btn' + (HAS_TOC ? '' : ' primary') + '" id="endRestartBtn">&#8634; ' + escHtml(t.backToSteps) + '</button>';
+  h += '</div>';
+  $("endScreen").innerHTML = h;
+  if ($("endTocBtn")) $("endTocBtn").onclick = () => openToc();
+  if ($("endAppBtn")) $("endAppBtn").onclick = () => go(appSec.start);
+  $("endRestartBtn").onclick = () => go(0);
+}
+
+function cardLine(label, txt) {
+  return txt ? '<div><b>' + escHtml(label) + ':</b> ' + escHtml(txt) + '</div>' : '';
+}
+
+function renderSectionContext(secs, curSec) {
+  const t = I18N[lang];
+  const sc = secs[curSec];
+  const g = sc ? findSectionGuide(sc.st) : null;
+  const introEl = $("secIntro"), outroEl = $("secOutro"), miniEl = $("secMini");
+  if (!sc || !g) {
+    introEl.classList.remove("show"); outroEl.classList.remove("show"); miniEl.classList.remove("show");
+    return;
+  }
+  const isFirst = i === sc.start;
+  const isLast = i === sc.end - 1;
+  const stepInSec = i - sc.start + 1;
+  const totalInSec = sc.end - sc.start;
+  const rangeStr = t.stepLabel + " " + (sc.start + 1) + "–" + sc.end + " (" + totalInSec + " " + t.countLabel + ")";
+  const introBody = cardLine(t.secGoal, L(g, "goal")) + cardLine(t.secWhy, L(g, "why"));
+
+  if ((isFirst || showInlineBrief) && introBody) {
+    introEl.innerHTML =
+      '<div class="sec-card-hd"><span>&#127919; ' + escHtml(t.secOverview) + ' &middot; ' + escHtml(rangeStr) + '</span>' +
+      (!isFirst ? '<button type="button" id="hideBriefBtn">' + escHtml(t.closeBrief) + '</button>' : '') +
+      '</div><div class="sec-card-body">' + introBody + '</div>';
+    introEl.classList.add("show");
+    if ($("hideBriefBtn")) $("hideBriefBtn").onclick = () => { showInlineBrief = false; renderSectionContext(secs, curSec); };
+  } else {
+    introEl.classList.remove("show");
+  }
+
+  if (!isFirst) {
+    const shortTxt = L(g, "short");
+    miniEl.innerHTML =
+      '<span><b>' + escHtml(secTitle(sc.st)) + '</b> &middot; ' + escHtml(t.step + " " + stepInSec + " " + t.ofLabel + " " + totalInSec) + (shortTxt ? ': ' + escHtml(shortTxt) : '') + '</span>' +
+      (introBody ? '<button type="button" id="toggleBriefBtn">&#128203; ' + escHtml(showInlineBrief ? t.closeBrief : t.briefBtn) + '</button>' : '');
+    miniEl.classList.add("show");
+    if ($("toggleBriefBtn")) $("toggleBriefBtn").onclick = () => { showInlineBrief = !showInlineBrief; renderSectionContext(secs, curSec); };
+  } else {
+    miniEl.classList.remove("show");
+  }
+
+  const outroBody = cardLine(t.secBuilt, L(g, "outro")) + cardLine(t.secNext, L(g, "next"));
+  if (isLast && outroBody) {
+    const nextSec = curSec + 1 < secs.length ? secs[curSec + 1] : null;
+    const ng = nextSec ? findSectionGuide(nextSec.st) : null;
+    const isEndOfMain = !!(nextSec && ng && ng.isAppendix);
+    let btns = '';
+    if (isEndOfMain) {
+      if (HAS_END) btns += ' <button type="button" class="primary" id="outroEndBtn">' + escHtml(t.openFinale) + ' &rarr;</button>';
+      btns += ' <button type="button"' + (HAS_END ? '' : ' class="primary"') + ' id="outroNextBtn">' + escHtml(t.openAppendix) + ' &rarr;</button>';
+    } else if (nextSec) {
+      btns += ' <button type="button" class="primary" id="outroNextBtn">' + escHtml(t.nextSec) + ' &rarr;</button>';
+    } else if (HAS_END) {
+      btns += ' <button type="button" class="primary" id="outroEndBtn">' + escHtml(t.openFinale) + ' &rarr;</button>';
+    }
+    outroEl.innerHTML =
+      '<div class="sec-card-hd"><span>&#9989; ' + escHtml(t.secDone) + '</span><div>' + btns + '</div></div>' +
+      '<div class="sec-card-body">' + outroBody + '</div>';
+    outroEl.classList.add("show");
+    if ($("outroNextBtn") && nextSec) $("outroNextBtn").onclick = () => go(nextSec.start);
+    if ($("outroEndBtn")) $("outroEndBtn").onclick = () => openEnd();
+  } else {
+    outroEl.classList.remove("show");
+  }
+}
+
+function leaveStepView(mode) {
+  if (document.body.classList.contains("fs")) toggleFS();
+  resetZoom();
+  viewMode = mode;
+  showInlineBrief = false;
+  stopSpeech();
+  render();
+}
+function openToc() { if (HAS_TOC) leaveStepView("toc"); }
+function openEnd() { if (HAS_END) leaveStepView("end"); }
+function goNext() {
+  if (i < STEPS.length - 1) go(i + 1);
+  else if (HAS_END) openEnd();
+  else go(0);
+}
+function goPrev() {
+  if (i > 0) go(i - 1);
+  else if (HAS_TOC) openToc();
+}
+
+// HD PNG of the overview or final screen. Returns true when it handled the export.
+function exportHdScreen() {
+  if (viewMode === "toc") { exportHdToc(); return true; }
+  if (viewMode === "end") { exportHdEnd(); return true; }
+  return false;
+}
+
+function exportHdToc() {
+  const t = I18N[lang];
+  const pal = hdPal();
+  const secs = getSections();
+  const W = 2800, P = 56, CW = W - P * 2, COLS = 3, GAP = 24;
+  const colW = (CW - GAP * (COLS - 1)) / COLS;
+  const mc = document.createElement("canvas"); mc.width = 10; mc.height = 10;
+  const mctx = mc.getContext("2d");
+  const flow = tocFlow();
+  const cards = tocCards(secs).map(cd => Object.assign(cd, {
+    goal: cd.goal ? "<b>" + escHtml(t.secGoal) + ":</b> " + escHtml(cd.goal) : "",
+    why: cd.why ? "<b>" + escHtml(t.secWhy) + ":</b> " + escHtml(cd.why) : "",
+    isFin: false
+  }));
+  if (HAS_END) cards.push({
+    range: t.finaleRange,
+    role: L(END_GUIDE, "role"),
+    title: L(END_GUIDE, "title") || t.jumpFinale,
+    goal: escHtml(L(END_GUIDE, "sub")),
+    why: escHtml(L(END_GUIDE, "tocWhy")),
+    isApp: false,
+    isFin: true
+  });
+
+  const cardPad = 24, innerW = colW - cardPad * 2;
+  const rowHeights = [];
+  for (let r = 0; r < cards.length; r += COLS) {
+    let maxH = 0;
+    for (let c = 0; c < COLS && r + c < cards.length; c++) {
+      const cd = cards[r + c];
+      let ch = cardPad + 38;
+      ch += layoutRichText(mctx, "<b>" + escHtml(cd.title) + "</b>", 0, 0, innerW, 23, 30, pal, false) + 10;
+      if (cd.goal) ch += layoutRichText(mctx, cd.goal, 0, 0, innerW, 19, 27, pal, false) + 8;
+      if (cd.why) ch += layoutRichText(mctx, cd.why, 0, 0, innerW, 19, 27, pal, false);
+      ch += cardPad;
+      if (ch > maxH) maxH = ch;
+    }
+    rowHeights.push(maxH);
+  }
+
+  const heroInnerW = CW - 64;
+  const heroTitleH = layoutRichText(mctx, "<b>" + escHtml(tocHeroTitle()) + "</b>", 0, 0, heroInnerW, 36, 46, pal, false);
+  const heroSubH = layoutRichText(mctx, escHtml(tocHeroSub()), 0, 0, heroInnerW, 22, 32, pal, false);
+  const flowH = flow.length ? 92 + 24 : 0;
+  const heroH = 28 + heroTitleH + 8 + heroSubH + 20 + flowH + 10;
+  const gridTotalH = rowHeights.reduce((a, b) => a + b, 0) + Math.max(0, rowHeights.length - 1) * GAP;
+  const totalH = Math.min(8000, P + heroH + 24 + gridTotalH + P);
+
+  const cvs = document.createElement("canvas");
+  cvs.width = W; cvs.height = totalH;
+  const ctx = cvs.getContext("2d");
+  ctx.fillStyle = pal.bg; ctx.fillRect(0, 0, W, totalH);
+
+  ctx.fillStyle = pal.card; ctx.strokeStyle = pal.line; ctx.lineWidth = 2;
+  rr(ctx, P, P, CW, heroH, 20); ctx.fill(); ctx.stroke();
+  let hy = P + 28;
+  hy += layoutRichText(ctx, "<b>" + escHtml(tocHeroTitle()) + "</b>", P + 32, hy, heroInnerW, 36, 46, pal, true) + 8;
+  hy += layoutRichText(ctx, escHtml(tocHeroSub()), P + 32, hy, heroInnerW, 22, 32, pal, true, pal.muted) + 20;
+
+  if (flow.length) {
+    const n = flow.length;
+    const nodeW = (heroInnerW - (n - 1) * 40) / n;
+    ctx.textBaseline = "top";
+    flow.forEach((fn, fi) => {
+      const nx = P + 32 + fi * (nodeW + 40);
+      const last = fi === n - 1;
+      ctx.fillStyle = pal.bg; ctx.strokeStyle = last ? pal.accent : pal.line; ctx.lineWidth = last ? 2.5 : 2;
+      rr(ctx, nx, hy, nodeW, 92, 14); ctx.fill(); ctx.stroke();
+      ctx.save();
+      rr(ctx, nx, hy, nodeW, 92, 14); ctx.clip();
+      ctx.fillStyle = pal.ink; ctx.font = '700 21px system-ui, sans-serif';
+      ctx.fillText(fn[0], nx + 18, hy + 18);
+      ctx.fillStyle = pal.muted; ctx.font = '400 18px system-ui, sans-serif';
+      ctx.fillText(fn[1], nx + 18, hy + 52);
+      ctx.restore();
+      if (!last) {
+        ctx.fillStyle = pal.accent; ctx.font = '700 30px system-ui, sans-serif';
+        ctx.fillText("→", nx + nodeW + 7, hy + 28);
+      }
+    });
+  }
+
+  let curY = P + heroH + 24;
+  const dark = document.documentElement.getAttribute("data-theme") === "dark";
+  for (let r = 0, ri = 0; r < cards.length; r += COLS, ri++) {
+    const rh = rowHeights[ri];
+    for (let c = 0; c < COLS && r + c < cards.length; c++) {
+      const cd = cards[r + c];
+      const cx = P + c * (colW + GAP);
+      ctx.fillStyle = cd.isFin ? (dark ? "#162925" : "#eaf6f3") : pal.card;
+      ctx.strokeStyle = cd.isFin ? pal.accent : pal.line;
+      ctx.lineWidth = cd.isFin ? 2.5 : 2;
+      if (cd.isApp) ctx.setLineDash([8, 6]); else ctx.setLineDash([]);
+      rr(ctx, cx, curY, colW, rh, 16); ctx.fill(); ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.font = '700 18px system-ui, sans-serif';
+      const rw = ctx.measureText(cd.range).width + 24;
+      ctx.fillStyle = pal.bg; ctx.strokeStyle = pal.line; ctx.lineWidth = 1.5;
+      rr(ctx, cx + cardPad, curY + cardPad, rw, 30, 15); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = pal.accent; ctx.textBaseline = "middle";
+      ctx.fillText(cd.range, cx + cardPad + 12, curY + cardPad + 15);
+
+      if (cd.role) {
+        ctx.font = '600 17px system-ui, sans-serif';
+        const rlw = ctx.measureText(cd.role).width + 22;
+        ctx.fillStyle = pal.chip;
+        rr(ctx, cx + colW - cardPad - rlw, curY + cardPad, rlw, 30, 15); ctx.fill();
+        ctx.fillStyle = pal.muted;
+        ctx.fillText(cd.role, cx + colW - cardPad - rlw + 11, curY + cardPad + 15);
+      }
+
+      let ty = curY + cardPad + 42;
+      ty += layoutRichText(ctx, "<b>" + escHtml(cd.title) + "</b>", cx + cardPad, ty, innerW, 23, 30, pal, true) + 10;
+      if (cd.goal) ty += layoutRichText(ctx, cd.goal, cx + cardPad, ty, innerW, 19, 27, pal, true, pal.muted) + 8;
+      if (cd.why) layoutRichText(ctx, cd.why, cx + cardPad, ty, innerW, 19, 27, pal, true, pal.muted);
+    }
+    curY += rh + GAP;
+  }
+  hdDownload(cvs, hdFileBase() + "-overview-hd.png");
+}
+
+function exportHdEnd() {
+  const t = I18N[lang];
+  const pal = hdPal();
+  const built = END_GUIDE.builtItems || [], next = END_GUIDE.nextItems || [];
+  const W = 2560, P = 56, CW = W - P * 2, colW = (CW - 32) / 2;
+  const mc = document.createElement("canvas"); mc.width = 10; mc.height = 10;
+  const mctx = mc.getContext("2d");
+  const innerW = colW - 60;
+  const title = "🎉 " + (L(END_GUIDE, "title") || t.jumpFinale);
+  const sub = L(END_GUIDE, "sub");
+  const titleH = layoutRichText(mctx, "<b>" + escHtml(title) + "</b>", 0, 0, CW - 80, 36, 46, pal, false);
+  const subH = sub ? layoutRichText(mctx, escHtml(sub), 0, 0, CW - 80, 24, 34, pal, false) : 0;
+  let leftH = 90, rightH = 90;
+  built.forEach(it => { leftH += layoutRichText(mctx, "• " + itemL(it), 0, 0, innerW, 23, 33, pal, false) + 14; });
+  next.forEach(it => { rightH += layoutRichText(mctx, "• " + itemL(it), 0, 0, innerW, 23, 33, pal, false) + 14; });
+  const boxH = Math.max(leftH, rightH) + 30;
+  const headH = 36 + titleH + 10 + subH + 30;
+  const H = P + headH + boxH + 70 + P;
+  const cvs = document.createElement("canvas"); cvs.width = W; cvs.height = H;
+  const ctx = cvs.getContext("2d");
+  ctx.fillStyle = pal.bg; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = pal.card; ctx.strokeStyle = pal.line; ctx.lineWidth = 2;
+  rr(ctx, P, P, CW, H - P * 2, 22); ctx.fill(); ctx.stroke();
+
+  let y = P + 36;
+  y += layoutRichText(ctx, "<b>" + escHtml(title) + "</b>", P + 40, y, CW - 80, 36, 46, pal, true) + 10;
+  if (sub) y += layoutRichText(ctx, escHtml(sub), P + 40, y, CW - 80, 24, 34, pal, true, pal.muted);
+  const y0 = P + headH;
+
+  const drawBox = (x, items, head, bar) => {
+    ctx.fillStyle = pal.bg; ctx.strokeStyle = pal.line; ctx.lineWidth = 2;
+    rr(ctx, x, y0, colW - 20, boxH, 16); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = bar; ctx.fillRect(x, y0 + 12, 7, boxH - 24);
+    ctx.fillStyle = pal.ink; ctx.font = '700 26px system-ui, sans-serif'; ctx.textBaseline = "top";
+    ctx.fillText(head, x + 28, y0 + 26);
+    let cy = y0 + 76;
+    items.forEach(it => { cy += layoutRichText(ctx, "• " + itemL(it), x + 28, cy, innerW, 23, 33, pal, true, pal.muted) + 14; });
+  };
+  if (built.length) drawBox(P + 40, built, "✅ " + (L(END_GUIDE, "builtTitle") || t.secBuilt), pal.success);
+  if (next.length) drawBox(P + 40 + (built.length ? colW : 0), next, "🚀 " + (L(END_GUIDE, "nextTitle") || t.secNext), pal.accent);
+
+  ctx.fillStyle = pal.muted; ctx.font = '600 20px system-ui, sans-serif'; ctx.textBaseline = "top";
+  ctx.fillText(t.title, P + 40, H - P - 46);
+  hdDownload(cvs, hdFileBase() + "-summary-hd.png");
+}
 `;
