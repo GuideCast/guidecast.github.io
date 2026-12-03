@@ -1,3 +1,4 @@
+import { parseJsLiteral } from './jsLiteral';
 import type {
   ActionType,
   BoxRect,
@@ -203,8 +204,9 @@ function parseBalancedAt(html: string, startIndex: number): any {
         try {
           return JSON.parse(jsonStr);
         } catch {
-          // Fallback to evaluating JS literal safely
-          return new Function(`"use strict"; return (${jsonStr});`)();
+          // Not strict JSON (unquoted keys, single quotes, comments, trailing commas):
+          // read it as a data-only JS literal. Code from the imported file is never executed.
+          return parseJsLiteral(jsonStr);
         }
       }
     }
